@@ -1,41 +1,23 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Services and receivers are declared by attributes on their classes. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+	<application android:allowBackup="true" android:icon="@mipmap/appicon" android:roundIcon="@mipmap/appicon_round" android:supportsRtl="true" />
 
-	<application
-		android:allowBackup="true"
-		android:icon="@mipmap/appicon"
-		android:roundIcon="@mipmap/appicon_round"
-		android:supportsRtl="true">
-
-		<service
-			android:name="com.goodbyeahmet.dpi.DpiBypassVpnService"
-			android:permission="android.permission.BIND_VPN_SERVICE"
-			android:foregroundServiceType="specialUse"
-			android:exported="false">
-			<intent-filter>
-				<action android:name="android.net.VpnService" />
-			</intent-filter>
-		</service>
-
-	</application>
-
-	<!-- ===== Network ===== -->
 	<uses-permission android:name="android.permission.INTERNET" />
 	<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-
-	<!-- ===== VPN Service ===== -->
-	<!-- BIND_VPN_SERVICE is enforced by the system; only the OS can bind to our VpnService. -->
-	<uses-permission android:name="android.permission.BIND_VPN_SERVICE" />
-
-	<!-- ===== Foreground Service (keeps VPN alive when app is backgrounded) ===== -->
 	<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-	<!-- Android 14+ requires declaring the foreground service type -->
 	<uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
-
-	<!-- ===== Notifications (Android 13+ requires runtime POST_NOTIFICATIONS) ===== -->
 	<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-
-	<!-- ===== Auto-Start on Boot ===== -->
 	<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+	<!-- Let the app update itself; the second one without asking, from Android 12. -->
+	<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+	<uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
+	<!-- Lists the installed apps, so the user can pick those that skip the VPN. -->
+	<queries>
+		<intent>
+			<action android:name="android.intent.action.MAIN" />
+			<category android:name="android.intent.category.LAUNCHER" />
+		</intent>
+	</queries>
 </manifest>

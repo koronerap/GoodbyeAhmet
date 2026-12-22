@@ -1,20 +1,74 @@
-﻿<?xml version = "1.0" encoding = "UTF-8" ?>
+<?xml version="1.0" encoding="UTF-8" ?>
 <Application xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-             xmlns:local="clr-namespace:GoodbyeAhmet.Mobile"
-             xmlns:conv="clr-namespace:GoodbyeAhmet.Mobile.Converters"
-             x:Class="GoodbyeAhmet.Mobile.App">
+             x:Class="GoodbyeAhmet.Mobile.App"
+             UserAppTheme="Dark">
     <Application.Resources>
-        <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="Resources/Colors.xaml"/>
-                <ResourceDictionary Source="Resources/Styles.xaml"/>
-            </ResourceDictionary.MergedDictionaries>
+        <!-- The same palette as the Windows app. -->
+        <Color x:Key="Night">#1A2344</Color>
+        <Color x:Key="Panel">#141B37</Color>
+        <Color x:Key="Field">#222D56</Color>
+        <Color x:Key="Blue">#1769F0</Color>
+        <Color x:Key="Apricot">#FFD27F</Color>
+        <Color x:Key="Mist">#AEBBE6</Color>
+        <!-- Translucent white sits correctly on both the night and the blue ground. -->
+        <Color x:Key="Veil">#1FFFFFFF</Color>
 
-            <!-- Value converters used in MainPage.xaml -->
-            <conv:IsNotNullConverter      x:Key="IsNotNullConverter"/>
-            <conv:ConnectedColorConverter  x:Key="ConnectedColorConverter"/>
-            <conv:InvertBoolConverter      x:Key="InvertBoolConverter"/>
-        </ResourceDictionary>
+        <Style TargetType="Label">
+            <Setter Property="TextColor" Value="White"/>
+            <Setter Property="FontSize" Value="16"/>
+        </Style>
+        <Style x:Key="SectionTitle" TargetType="Label">
+            <Setter Property="TextColor" Value="White"/>
+            <Setter Property="FontFamily" Value="sans-serif-medium"/>
+            <Setter Property="FontSize" Value="21"/>
+            <Setter Property="Margin" Value="0,30,0,8"/>
+            <Setter Property="SemanticProperties.HeadingLevel" Value="Level2"/>
+        </Style>
+        <Style x:Key="Hint" TargetType="Label">
+            <Setter Property="TextColor" Value="{StaticResource Mist}"/>
+            <Setter Property="FontSize" Value="14"/>
+        </Style>
+        <Style TargetType="Button">
+            <Setter Property="BackgroundColor" Value="{StaticResource Veil}"/>
+            <Setter Property="TextColor" Value="White"/>
+            <Setter Property="FontFamily" Value="sans-serif-medium"/>
+            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="Padding" Value="18,0"/>
+            <Setter Property="HeightRequest" Value="50"/>
+            <Setter Property="VisualStateManager.VisualStateGroups">
+                <VisualStateGroupList>
+                    <VisualStateGroup x:Name="CommonStates">
+                        <VisualState x:Name="Normal"><VisualState.Setters><Setter Property="Opacity" Value="1"/></VisualState.Setters></VisualState>
+                        <VisualState x:Name="Disabled"><VisualState.Setters><Setter Property="Opacity" Value="0.45"/></VisualState.Setters></VisualState>
+                    </VisualStateGroup>
+                </VisualStateGroupList>
+            </Setter>
+        </Style>
+        <Style x:Key="FieldBox" TargetType="Border">
+            <Setter Property="BackgroundColor" Value="{StaticResource Field}"/>
+            <Setter Property="StrokeThickness" Value="0"/>
+            <Setter Property="StrokeShape" Value="RoundRectangle 12"/>
+            <Setter Property="Padding" Value="14,2"/>
+        </Style>
+        <Style TargetType="Entry">
+            <Setter Property="TextColor" Value="White"/>
+            <Setter Property="PlaceholderColor" Value="{StaticResource Mist}"/>
+            <Setter Property="FontSize" Value="16"/>
+        </Style>
+        <Style TargetType="Editor">
+            <Setter Property="TextColor" Value="White"/>
+            <Setter Property="FontSize" Value="16"/>
+        </Style>
+        <Style TargetType="Picker">
+            <Setter Property="TextColor" Value="White"/>
+            <Setter Property="FontSize" Value="16"/>
+        </Style>
+        <Style TargetType="Switch">
+            <Setter Property="OnColor" Value="{StaticResource Blue}"/>
+            <Setter Property="ThumbColor" Value="White"/>
+            <Setter Property="VerticalOptions" Value="Center"/>
+        </Style>
     </Application.Resources>
 </Application>

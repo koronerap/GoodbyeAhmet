@@ -1,128 +1,82 @@
+using System.Globalization;
+using System.Net;
+using GoodbyeAhmet.Mobile.Core;
+
 namespace GoodbyeAhmet.Mobile.Services;
 
-/// <summary>
-/// Thin wrapper around MAUI <see cref="Preferences"/> for persisting
-/// user settings (selected preset key, auto-start toggle, advanced params, etc.).
-/// </summary>
+/// <summary>The user's choices, saved as soon as they change.</summary>
 public sealed class SettingsService
 {
-    private const string KeySelectedPreset = "selected_preset";
-    private const string KeyStartOnBoot = "start_on_boot";
-    private const string KeyActivateOnStart = "activate_on_start";
-    private const string KeyLanguage = "language";
+    public const string DefaultBlocklistUrl = "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts";
+    public const string DefaultSites = "discord.com\ndiscord.gg\ndiscordapp.com\ndiscordapp.net\nroblox.com\nrbxcdn.com\nwattpad.com\npastebin.com";
 
-    // Advanced DPI parameters
-    private const string KeyTtl = "ttl";
-    private const string KeySplitPosition = "split_position";
-    private const string KeySplitClientHello = "split_client_hello";
-    private const string KeyMixHostCase = "mix_host_case";
-    private const string KeyDnsV4Address = "dns_v4_address";
-    private const string KeyDnsV4Port = "dns_v4_port";
-    private const string KeyDnsV6Address = "dns_v6_address";
-    private const string KeyDnsV6Port = "dns_v6_port";
-    private const string KeyAdBlockEnabled = "adblock_enabled";
-    private const string KeyAdBlockListUrl = "adblock_list_url";
+    private static string Text(string key, string fallback) => Preferences.Default.Get(key, fallback);
+    private static bool Flag(string key, bool fallback) => Preferences.Default.Get(key, fallback);
 
-    private const string DefaultBlocklistUrl = "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts";
+    public string ProfileKey { get => Text("profile", BypassProfile.All[0].Key); set => Preferences.Default.Set("profile", value); }
+    public bool StartOnBoot { get => Flag("start_on_boot", false); set => Preferences.Default.Set("start_on_boot", value); }
+    public bool ActivateOnStart { get => Flag("activate_on_start", false); set => Preferences.Default.Set("activate_on_start", value); }
+    public bool AdBlockEnabled { get => Flag("adblock_enabled", false); set => Preferences.Default.Set("adblock_enabled", value); }
+    public string AdBlockListUrl { get => Text("adblock_list_url", DefaultBlocklistUrl); set => Preferences.Default.Set("adblock_list_url", value); }
+    public bool TargetedMode { get => Flag("targeted", false); set => Preferences.Default.Set("targeted", value); }
+    public string TargetSites { get => Text("target_sites", DefaultSites); set => Preferences.Default.Set("target_sites", value); }
+    public string CustomDns { get => Text("custom_dns", ""); set => Preferences.Default.Set("custom_dns", value); }
+    public bool CheckForUpdates { get => Flag("check_updates", true); set => Preferences.Default.Set("check_updates", value); }
+    /// <summary>Whether the VPN should be on, so it can return after an app update.</summary>
+    public bool WasConnected { get => Flag("was_connected", false); set => Preferences.Default.Set("was_connected", value); }
 
-    // ── Selected Preset ─────────────────────────────────────────
-
-    public string? SelectedPresetKey
+    /// <summary>Package names of apps that keep their normal connection.</summary>
+    public HashSet<string> ExcludedApps
     {
-        get => Preferences.Default.Get<string?>(KeySelectedPreset, null);
-        set => Preferences.Default.Set(KeySelectedPreset, value ?? string.Empty);
+        get => [.. Text("excluded_apps", "").Split('\n', StringSplitOptions.RemoveEmptyEntries)];
+        set => Preferences.Default.Set("excluded_apps", string.Join('\n', value));
     }
-
-    // ── Start on Boot ───────────────────────────────────────────
-
-    public bool StartOnBoot
-    {
-        get => Preferences.Default.Get(KeyStartOnBoot, false);
-        set => Preferences.Default.Set(KeyStartOnBoot, value);
-    }
-
-    // ── Activate on Start ───────────────────────────────────────
-
-    public bool ActivateOnStart
-    {
-        get => Preferences.Default.Get(KeyActivateOnStart, false);
-        set => Preferences.Default.Set(KeyActivateOnStart, value);
-    }
-
-    // ── Language ────────────────────────────────────────────────
 
     public string Language
     {
-        get => Preferences.Default.Get(KeyLanguage, "en-US");
-        set => Preferences.Default.Set(KeyLanguage, value ?? "en-US");
+        get => Text("language", "") is { Length: > 0 } saved ? saved : LocalizationService.Match(CultureInfo.CurrentUICulture);
+        set => Preferences.Default.Set("language", value);
     }
 
-    // ── Advanced Parameters ─────────────────────────────────────
-
-    public string Ttl
-    {
-        get => Preferences.Default.Get(KeyTtl, "0");
-        set => Preferences.Default.Set(KeyTtl, value ?? "0");
-    }
-
-    public string SplitPosition
-    {
-        get => Preferences.Default.Get(KeySplitPosition, "2");
-        set => Preferences.Default.Set(KeySplitPosition, value ?? "2");
-    }
-
-    public bool SplitClientHello
-    {
-        get => Preferences.Default.Get(KeySplitClientHello, true);
-        set => Preferences.Default.Set(KeySplitClientHello, value);
-    }
-
-    public bool MixHostCase
-    {
-        get => Preferences.Default.Get(KeyMixHostCase, false);
-        set => Preferences.Default.Set(KeyMixHostCase, value);
-    }
-
-    public string DnsV4Address
-    {
-        get => Preferences.Default.Get(KeyDnsV4Address, "");
-        set => Preferences.Default.Set(KeyDnsV4Address, value ?? "");
-    }
-
-    public string DnsV4Port
-    {
-        get => Preferences.Default.Get(KeyDnsV4Port, "");
-        set => Preferences.Default.Set(KeyDnsV4Port, value ?? "");
-    }
-
-    public string DnsV6Address
-    {
-        get => Preferences.Default.Get(KeyDnsV6Address, "");
-        set => Preferences.Default.Set(KeyDnsV6Address, value ?? "");
-    }
-
-    public string DnsV6Port
-    {
-        get => Preferences.Default.Get(KeyDnsV6Port, "");
-        set => Preferences.Default.Set(KeyDnsV6Port, value ?? "");
-    }
-
-    // ── Reset ───────────────────────────────────────────────────
-
-    public bool AdBlockEnabled
-    {
-        get => Preferences.Default.Get(KeyAdBlockEnabled, false);
-        set => Preferences.Default.Set(KeyAdBlockEnabled, value);
-    }
-
-    public string AdBlockListUrl
-    {
-        get => Preferences.Default.Get(KeyAdBlockListUrl, DefaultBlocklistUrl);
-        set => Preferences.Default.Set(KeyAdBlockListUrl, value ?? DefaultBlocklistUrl);
-    }
+    public BypassProfile Profile => BypassProfile.Get(ProfileKey);
 
     public void ResetAll()
     {
+        var language = Language;
+        var connected = WasConnected;
         Preferences.Default.Clear();
+        (Language, WasConnected) = (language, connected);
+    }
+
+    public IPEndPoint[] DnsServers =>
+        TryParseDns(CustomDns, out var custom) && custom != null ? [custom]
+        : AdBlockEnabled ? BypassOptions.AdBlockDns : BypassOptions.CleanDns;
+
+    /// <summary>Accepts "1.2.3.4" and "1.2.3.4:5353". Empty text is valid and means no custom server.</summary>
+    public static bool TryParseDns(string text, out IPEndPoint? server)
+    {
+        server = null;
+        text = text.Trim();
+        if (text.Length == 0) return true;
+        // "1.2.3" would be read as an address too, so insist on four parts.
+        if (text.Split(':')[0].Split('.').Length != 4 || !IPEndPoint.TryParse(text, out var parsed)) return false;
+        if (!text.Contains(':')) parsed.Port = 53;
+        if (parsed.Port == 0) return false;
+        server = parsed;
+        return true;
+    }
+
+    /// <summary>One site a line. Pasted links are reduced to their host name.</summary>
+    public static HashSet<string> ParseSites(string text)
+    {
+        var sites = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var part in text.Split(['\n', '\r', ',', ' ', ';'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            var site = part.Contains("://") && Uri.TryCreate(part, UriKind.Absolute, out var uri) ? uri.Host : part.Split('/')[0];
+            site = site.Trim('.', '*').ToLowerInvariant();
+            if (site.StartsWith("www.")) site = site[4..];
+            if (site.Contains('.') && Uri.CheckHostName(site) == UriHostNameType.Dns) sites.Add(site);
+        }
+        return sites;
     }
 }
