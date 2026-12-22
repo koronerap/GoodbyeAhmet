@@ -69,12 +69,22 @@ namespace GoodbyeAhmetWPF.Services
             }
         }
 
+        /// <summary>Returns to factory settings, keeping only the language.</summary>
+        public void ResetToDefaults()
+        {
+            var language = Data.Language;
+            Data = new SettingsFile();
+            ApplyDefaults();
+            Data.Language = language;
+        }
+
         private void ApplyDefaults()
         {
             // Auto-detect system language
             try
             {
-                var culture = CultureInfo.CurrentCulture;
+                // The display language, not the regional format: many people mix the two.
+                var culture = CultureInfo.CurrentUICulture;
                 var available = LocalizationService.Instance.AvailableLanguages;
 
                 var exact = available.FirstOrDefault(x => x.Code.Equals(culture.Name, StringComparison.OrdinalIgnoreCase));
@@ -97,11 +107,7 @@ namespace GoodbyeAhmetWPF.Services
                 Logger.Warn("Auto-detect language failed.", ex);
             }
 
-            var presets = PresetService.GetPresets();
-            if (presets.Count > 0)
-            {
-                Data.UsePreset(presets[0]);
-            }
+            Data.UsePreset(PresetService.Recommended);
         }
 
         public void Save()

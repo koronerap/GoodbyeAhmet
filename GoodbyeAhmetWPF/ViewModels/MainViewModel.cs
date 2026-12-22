@@ -1,625 +1,605 @@
-using GoodbyeAhmetWPF.Models;
-using GoodbyeAhmetWPF.Services;
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Input;
-using MessageBox = System.Windows.MessageBox;
+using System.Windows.Threading;
+using GoodbyeAhmetWPF.Models;
+using GoodbyeAhmetWPF.Services;
+using ToolTipIcon = System.Windows.Forms.ToolTipIcon;
 
 namespace GoodbyeAhmetWPF.ViewModels
 {
-    public class MainViewModel : ViewModelBase, IDisposable
+    public sealed class MainViewModel : ViewModelBase, IDisposable
     {
-        private readonly SettingsService _settingsService;
-        private readonly GoodbyeDpiService _goodbyeDpiService;
-        private readonly DnsBlocklistService _blocklistService = new();
-        private SettingsFile _settings;
-        private bool _isRunning;
-        private Preset? _selectedPreset;
-
-        // Watchdog state for auto-restart-on-crash with exponential backoff.
-        private int _restartAttempts;
-        private DateTime _restartWindowStart = DateTime.MinValue;
         private const int MaxRestartsPerWindow = 3;
         private static readonly TimeSpan RestartWindow = TimeSpan.FromMinutes(2);
+        private static readonly TimeSpan UpdateInterval = TimeSpan.FromHours(6);
+
+        private readonly SettingsService _settingsService = new();
+        private readonly GoodbyeDpiService _dpi = new();
+        private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
+        private readonly DispatcherTimer _clock;
+        private readonly DispatcherTimer _toastTimer;
+        private readonly DispatcherTimer _updateTimer;
+
+        private string _activeArguments = "";
+        private DateTime _connectedAt;
+        private bool _wantRunning;
+        private int _restartAttempts;
+        private DateTime _restartWindowStart;
+        private bool _autostartApplied;
+        private bool _disposed;
+
+        private UpdateService.UpdateInfo? _update;
+        private string? _stagedUpdate;
 
         public MainViewModel()
         {
-            _settingsService = new SettingsService();
             _settingsService.Load();
-            _settings = _settingsService.Data;
+            LocalizationService.Instance.CurrentLanguage = Settings.Language;
+            _autostartApplied = Settings.LaunchOnStart;
+            _dpi.UnexpectedExit += OnUnexpectedExit;
 
-            _goodbyeDpiService = new GoodbyeDpiService();
-            _goodbyeDpiService.UnexpectedExit += OnGoodbyeDpiUnexpectedExit;
+            Presets = new ObservableCollection<Preset>(PresetService.GetPresets());
+            foreach (var custom in PresetImportExportService.LoadCustom()) Presets.Add(Starred(custom));
+            _selectedPreset = Presets.FirstOrDefault(Settings.Matches);
 
-            // Built-in + user-defined presets
-            var allPresets = new List<Preset>(PresetService.GetPresets());
-            foreach (var custom in PresetImportExportService.LoadCustom())
-            {
-                custom.Name = $"★ {custom.Name}"; // mark user presets visually
-                allPresets.Add(custom);
-            }
-            Presets = new ObservableCollection<Preset>(allPresets);
-
-            // Try to match current settings to a preset
-            var matchingPreset = Presets.FirstOrDefault(p =>
-                p.Modeset == _settings.Modeset &&
-                p.TTL == _settings.TTL &&
-                p.DNSV4Address == _settings.V4Address &&
-                p.DNSV4Port == _settings.V4Port &&
-                p.DNSV6Address == _settings.V6Address &&
-                p.DNSV6Port == _settings.V6Port);
-
-            if (matchingPreset != null)
-            {
-                SelectedPreset = matchingPreset;
-            }
-
-            StartCommand = new RelayCommand(Start, CanStart);
-            StopCommand = new RelayCommand(Stop, CanStop);
-            ToggleCommand = new RelayCommand(Toggle);
-            SaveSettingsCommand = new RelayCommand(SaveSettings);
-            ResetSettingsCommand = new RelayCommand(ResetSettings);
-            ApplyPresetCommand = new RelayCommand(ApplyPreset);
-            AboutCommand = new RelayCommand(ShowAbout);
-            LoadBlocklistCommand = new RelayCommand(async _ => await LoadBlocklistAsync(), _ => !IsLoadingBlocklist);
-            ClearBlocklistCacheCommand = new RelayCommand(_ => ClearBlocklistCache());
+            ToggleCommand = new RelayCommand(async _ => await ToggleAsync(), _ => !IsBusy);
+            OpenSettingsCommand = new RelayCommand(_ => IsSettingsOpen = true, _ => !IsBusy);
+            CloseSettingsCommand = new RelayCommand(async _ => await CloseSettingsAsync());
+            ResetSettingsCommand = new RelayCommand(_ => ResetSettings());
+            FindProfileCommand = new RelayCommand(async _ => await FindProfileAsync(), _ => !IsBusy);
+            CheckUpdateCommand = new RelayCommand(async _ => await CheckForUpdateAsync(manual: true), _ => !IsUpdating);
+            InstallUpdateCommand = new RelayCommand(async _ => await InstallUpdateAsync(hidden: false), _ => !IsUpdating && !IsBusy);
             ImportPresetsCommand = new RelayCommand(_ => ImportPresets());
             ExportPresetsCommand = new RelayCommand(_ => ExportPresets());
             OpenLogFolderCommand = new RelayCommand(_ => OpenLogFolder());
 
-            // Initialize Language
-            LocalizationService.Instance.CurrentLanguage = _settings.Language;
-
-            // Initialize ad-block
-            _blocklistService.IsEnabled = _settings.AdBlockEnabled;
-            if (_settings.AdBlockEnabled)
-            {
-                _ = LoadBlocklistInBackgroundAsync();
-            }
-
-            // NOTE: ActivateOnStart is intentionally NOT invoked here.
-            // MainWindow calls StartIfActivateOnStart() from its Loaded event so that any
-            // exception is handled after the window exists (avoids constructor crashes).
+            _clock = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background,
+                (_, _) => OnPropertyChanged(nameof(StatusDetail)), _dispatcher) { IsEnabled = false };
+            _toastTimer = new DispatcherTimer(TimeSpan.FromSeconds(6), DispatcherPriority.Background,
+                (_, _) => HideToast(), _dispatcher) { IsEnabled = false };
+            _updateTimer = new DispatcherTimer(UpdateInterval, DispatcherPriority.Background,
+                async (_, _) => { if (Settings.CheckForUpdates) await CheckForUpdateAsync(manual: false); }, _dispatcher) { IsEnabled = false };
         }
 
-        /// <summary>
-        /// Background update check (called by MainWindow Loaded).
-        /// </summary>
-        public async Task CheckForUpdatesIfEnabledAsync()
+        /// <summary>Runs once after launch, whether or not the window is shown.</summary>
+        public async Task InitializeAsync(bool autostarted, bool forceActivate)
         {
-            if (!_settings.CheckForUpdates) return;
-            try
-            {
-                var info = await UpdateService.CheckAsync().ConfigureAwait(false);
-                if (info == null) return;
+            _ = Task.Run(UpdateService.CleanUp);
 
-                await DispatchAsync(() =>
-                {
-                    var msg = $"A new version is available: v{info.Version}\n\nOpen the release page?";
-                    var result = MessageBox.Show(msg, L("Info"), MessageBoxButton.YesNo, MessageBoxImage.Information);
-                    if (result == MessageBoxResult.Yes && !string.IsNullOrEmpty(info.HtmlUrl))
-                    {
-                        try
-                        {
-                            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-                            {
-                                FileName = info.HtmlUrl,
-                                UseShellExecute = true,
-                            });
-                        }
-                        catch (Exception ex) { Logger.Warn("Could not open release URL.", ex); }
-                    }
-                }).ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                Logger.Warn("Update check failed.", ex);
-            }
-        }
+            if (Settings.LaunchOnStart) await ApplyAutostartAsync();
+            if (Settings.ActivateOnStart || forceActivate) await StartAsync(userInitiated: true);
 
-        public ICommand ClearBlocklistCacheCommand { get; private set; } = null!;
-        public ICommand ImportPresetsCommand { get; private set; } = null!;
-        public ICommand ExportPresetsCommand { get; private set; } = null!;
-        public ICommand OpenLogFolderCommand { get; private set; } = null!;
+            _updateTimer.Start();
+            if (!Settings.CheckForUpdates) return;
+            await CheckForUpdateAsync(manual: false);
 
-        private void ClearBlocklistCache()
-        {
-            _blocklistService.ClearCache();
-            _blocklistService.Clear();
-            AdBlockDomainCount = 0;
-            AdBlockStatus = L("NoBlocklistLoaded");
-        }
-
-        private void OpenLogFolder()
-        {
-            try
-            {
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-                {
-                    FileName = Logger.LogDirectory,
-                    UseShellExecute = true,
-                });
-            }
-            catch (Exception ex) { Logger.Warn("Could not open log folder.", ex); }
-        }
-
-        private void ImportPresets()
-        {
-            var dlg = new Microsoft.Win32.OpenFileDialog
-            {
-                Filter = "JSON files (*.json)|*.json",
-                Title = "Import Presets",
-            };
-            if (dlg.ShowDialog() != true) return;
-
-            try
-            {
-                var imported = PresetImportExportService.ImportFromFile(dlg.FileName);
-                if (imported.Count == 0)
-                {
-                    MessageBox.Show("No valid presets found in file.", L("Warning"), MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return;
-                }
-
-                // Persist + merge into current Presets list
-                var existing = PresetImportExportService.LoadCustom();
-                existing.AddRange(imported);
-                PresetImportExportService.SaveCustom(existing);
-
-                foreach (var p in imported)
-                {
-                    var copy = new Preset
-                    {
-                        Name = $"★ {p.Name}",
-                        Modeset = p.Modeset,
-                        TTL = p.TTL,
-                        DNSV4Address = p.DNSV4Address,
-                        DNSV4Port = p.DNSV4Port,
-                        DNSV6Address = p.DNSV6Address,
-                        DNSV6Port = p.DNSV6Port,
-                        Blacklist = p.Blacklist,
-                    };
-                    Presets.Add(copy);
-                }
-
-                MessageBox.Show($"Imported {imported.Count} preset(s).", L("Info"), MessageBoxButton.OK, MessageBoxImage.Information);
-            }
-            catch (Exception ex)
-            {
-                Logger.Error("Preset import failed.", ex);
-                MessageBox.Show($"Import failed: {ex.Message}", L("Error"), MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-
-        private void ExportPresets()
-        {
-            var dlg = new Microsoft.Win32.SaveFileDialog
-            {
-                Filter = "JSON files (*.json)|*.json",
-                Title = "Export Presets",
-                FileName = "goodbye-ahmet-presets.json",
-            };
-            if (dlg.ShowDialog() != true) return;
-
-            try
-            {
-                // Snapshot current settings as a single "Current" preset for portability.
-                var snapshot = new Preset
-                {
-                    Name = "Exported Configuration",
-                    Modeset = _settings.Modeset,
-                    TTL = _settings.TTL,
-                    DNSV4Address = _settings.V4Address,
-                    DNSV4Port = _settings.V4Port,
-                    DNSV6Address = _settings.V6Address,
-                    DNSV6Port = _settings.V6Port,
-                    Blacklist = "",
-                };
-
-                var custom = PresetImportExportService.LoadCustom();
-                custom.Add(snapshot);
-                PresetImportExportService.ExportToFile(dlg.FileName, custom);
-                MessageBox.Show($"Exported to:\n{dlg.FileName}", L("Info"), MessageBoxButton.OK, MessageBoxImage.Information);
-            }
-            catch (Exception ex)
-            {
-                Logger.Error("Preset export failed.", ex);
-                MessageBox.Show($"Export failed: {ex.Message}", L("Error"), MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-
-        /// <summary>
-        /// Called by the View after the main window is loaded. Honors the
-        /// ActivateOnStart user preference and surfaces errors safely.
-        /// </summary>
-        public void StartIfActivateOnStart()
-        {
-            if (_settings.ActivateOnStart)
-            {
-                try
-                {
-                    Start(null);
-                }
-                catch (Exception ex)
-                {
-                    Logger.Error("Auto-start (ActivateOnStart) failed.", ex);
-                }
-            }
-        }
-
-        private async Task LoadBlocklistInBackgroundAsync()
-        {
-            try
-            {
-                await _blocklistService.EnsureLoadedAsync(_settings.AdBlockListUrl).ConfigureAwait(false);
-                await DispatchAsync(() =>
-                {
-                    AdBlockDomainCount = _blocklistService.DomainCount;
-                    AdBlockStatus = _blocklistService.DomainCount > 0
-                        ? string.Format(LocalizationService.Instance["DomainsLoaded"], _blocklistService.DomainCount.ToString("N0"))
-                        : LocalizationService.Instance["NoBlocklistLoaded"];
-                }).ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                Logger.Error("Failed to load DNS blocklist in background.", ex);
-                await DispatchAsync(() => AdBlockStatus = string.Format(L("ErrorInvalidUrl"), ex.Message)).ConfigureAwait(false);
-            }
-        }
-
-        private static System.Threading.Tasks.Task DispatchAsync(Action action)
-        {
-            var dispatcher = System.Windows.Application.Current?.Dispatcher;
-            if (dispatcher == null || dispatcher.CheckAccess())
-            {
-                try { action(); } catch (Exception ex) { Logger.Warn("Dispatch action threw.", ex); }
-                return System.Threading.Tasks.Task.CompletedTask;
-            }
-            return dispatcher.InvokeAsync(action).Task;
-        }
-
-        private void OnGoodbyeDpiUnexpectedExit(object? sender, GoodbyeDpiExitedEventArgs e)
-        {
-            // Marshal to UI thread and update state.
-            _ = DispatchAsync(() =>
-            {
-                IsRunning = false;
-                NotificationService.Instance.ShowNotification(
-                    L("AppTitle"),
-                    string.Format(L("GoodbyeDpiCrashed"), e.ExitCode),
-                    System.Windows.Forms.ToolTipIcon.Warning);
-
-                // Auto-restart with rate-limited exponential backoff.
-                if (_settings.AutoRestartOnCrash)
-                {
-                    var now = DateTime.UtcNow;
-                    if (now - _restartWindowStart > RestartWindow)
-                    {
-                        _restartWindowStart = now;
-                        _restartAttempts = 0;
-                    }
-
-                    if (_restartAttempts < MaxRestartsPerWindow)
-                    {
-                        _restartAttempts++;
-                        var delaySec = Math.Pow(2, _restartAttempts); // 2, 4, 8s
-                        Logger.Info($"[Watchdog] Auto-restart attempt {_restartAttempts}/{MaxRestartsPerWindow} in {delaySec}s.");
-                        _ = Task.Delay(TimeSpan.FromSeconds(delaySec)).ContinueWith(_ =>
-                            DispatchAsync(() => { try { Start(null); } catch (Exception ex) { Logger.Error("Auto-restart failed.", ex); } }));
-                    }
-                    else
-                    {
-                        Logger.Warn("[Watchdog] Max restart attempts reached; giving up until next manual start.");
-                    }
-                }
-            });
+            // Right after sign-in nobody is mid-task yet, so finish the job quietly.
+            if (autostarted && _stagedUpdate != null && UpdateService.CanInstall)
+                await InstallUpdateAsync(hidden: true);
         }
 
         private static string L(string key) => LocalizationService.Instance[key];
+        private static string L(string key, params object[] args) => string.Format(L(key), args);
 
-        public SettingsFile Settings
+        // ── Commands ──────────────────────────────────────────
+
+        public ICommand ToggleCommand { get; }
+        public ICommand OpenSettingsCommand { get; }
+        public ICommand CloseSettingsCommand { get; }
+        public ICommand ResetSettingsCommand { get; }
+        public ICommand FindProfileCommand { get; }
+        public ICommand CheckUpdateCommand { get; }
+        public ICommand InstallUpdateCommand { get; }
+        public ICommand ImportPresetsCommand { get; }
+        public ICommand ExportPresetsCommand { get; }
+        public ICommand OpenLogFolderCommand { get; }
+
+        // ── State ─────────────────────────────────────────────
+
+        public SettingsFile Settings => _settingsService.Data;
+        public ObservableCollection<Preset> Presets { get; }
+        public List<LanguageInfo> AvailableLanguages => LocalizationService.Instance.AvailableLanguages;
+        public string VersionText => $"Goodbye Ahmet {UpdateService.CurrentVersion}";
+
+        private bool _isRunning;
+        public bool IsRunning
         {
-            get => _settings;
-            set => SetProperty(ref _settings, value);
+            get => _isRunning;
+            private set
+            {
+                if (!SetProperty(ref _isRunning, value)) return;
+                _connectedAt = DateTime.UtcNow;
+                _clock.IsEnabled = value;
+                RefreshStatus();
+                NotificationService.Instance.SetStatus($"Goodbye Ahmet: {L(value ? "Connected" : "Disconnected")}");
+            }
+        }
+
+        private bool _isBusy;
+        public bool IsBusy
+        {
+            get => _isBusy;
+            private set
+            {
+                if (!SetProperty(ref _isBusy, value)) return;
+                RefreshStatus();
+                CommandManager.InvalidateRequerySuggested();
+            }
+        }
+
+        private string? _finderStatus;
+        public string StatusTitle =>
+            _finderStatus != null ? L("FinderTitle") :
+            IsBusy && _wantRunning ? L("Connecting") :
+            L(IsRunning ? "Connected" : "Disconnected");
+
+        public string StatusDetail =>
+            _finderStatus ?? (IsBusy ? "" :
+            IsRunning ? L("ConnectedFor", FormatElapsed(DateTime.UtcNow - _connectedAt)) : L("PressToConnect"));
+
+        private static string FormatElapsed(TimeSpan t) =>
+            t.TotalHours >= 1 ? $"{(int)t.TotalHours}:{t.Minutes:00}:{t.Seconds:00}" : $"{t.Minutes}:{t.Seconds:00}";
+
+        private void RefreshStatus()
+        {
+            OnPropertyChanged(nameof(StatusTitle));
+            OnPropertyChanged(nameof(StatusDetail));
+        }
+
+        private bool _isSettingsOpen;
+        public bool IsSettingsOpen
+        {
+            get => _isSettingsOpen;
+            private set => SetProperty(ref _isSettingsOpen, value);
         }
 
         public string SelectedLanguage
         {
-            get => _settings.Language;
+            get => Settings.Language;
             set
             {
-                if (_settings.Language != value)
-                {
-                    _settings.Language = value;
-                    LocalizationService.Instance.CurrentLanguage = value;
-
-                    OnPropertyChanged();
-
-                    // Persist immediately so users don't lose their language
-                    // selection if they close the window without clicking Save.
-                    try { _settingsService.Save(); }
-                    catch (Exception ex) { Logger.Warn("Auto-save of language preference failed.", ex); }
-                }
+                if (value == null || Settings.Language == value) return;
+                Settings.Language = value;
+                LocalizationService.Instance.CurrentLanguage = value;
+                OnPropertyChanged();
+                RefreshStatus();
+                TrySave();
             }
         }
 
-        public List<LanguageInfo> AvailableLanguages => LocalizationService.Instance.AvailableLanguages;
-
-        public ObservableCollection<Preset> Presets { get; }
-
-        private bool _applyingPreset;
+        private Preset? _selectedPreset;
         public Preset? SelectedPreset
         {
             get => _selectedPreset;
             set
             {
-                if (SetProperty(ref _selectedPreset, value))
-                {
-                    // Re-entry guard: ApplyPreset can mutate Settings which may
-                    // trigger another SelectedPreset change downstream during
-                    // rapid user switches.
-                    if (_applyingPreset || value == null) return;
-                    try
-                    {
-                        _applyingPreset = true;
-                        ApplyPreset(value);
-                    }
-                    finally
-                    {
-                        _applyingPreset = false;
-                    }
-                }
+                if (!SetProperty(ref _selectedPreset, value) || value == null) return;
+                Settings.UsePreset(value);
+                // In the settings panel changes are applied together when it closes.
+                if (!IsSettingsOpen) _ = CommitAsync();
             }
         }
 
-        public bool IsRunning
+        // ── Toast ─────────────────────────────────────────────
+
+        private string _toast = "";
+        public string Toast { get => _toast; private set => SetProperty(ref _toast, value); }
+
+        private bool _isToastVisible;
+        public bool IsToastVisible { get => _isToastVisible; private set => SetProperty(ref _isToastVisible, value); }
+
+        public void ShowToast(string message)
         {
-            get => _isRunning;
-            set
+            Toast = message;
+            IsToastVisible = true;
+            _toastTimer.Stop();
+            _toastTimer.Start();
+        }
+
+        private void HideToast()
+        {
+            _toastTimer.Stop();
+            IsToastVisible = false;
+        }
+
+        // ── Connection ────────────────────────────────────────
+
+        private async Task ToggleAsync()
+        {
+            if (IsRunning)
             {
-                if (SetProperty(ref _isRunning, value))
-                {
-                    // Force re-evaluation of commands
-                    CommandManager.InvalidateRequerySuggested();
-                }
+                await StopAsync();
+                Notify(L("Disconnected"), ToolTipIcon.Info);
             }
-        }
-
-        // ── Ad-Block Properties ───────────────────────────────
-
-        private int _adBlockDomainCount;
-        public int AdBlockDomainCount
-        {
-            get => _adBlockDomainCount;
-            set => SetProperty(ref _adBlockDomainCount, value);
-        }
-
-        private string _adBlockStatus = "";
-        public string AdBlockStatus
-        {
-            get => _adBlockStatus;
-            set => SetProperty(ref _adBlockStatus, value);
-        }
-
-        private bool _isLoadingBlocklist;
-        public bool IsLoadingBlocklist
-        {
-            get => _isLoadingBlocklist;
-            set
+            else
             {
-                if (SetProperty(ref _isLoadingBlocklist, value))
-                    CommandManager.InvalidateRequerySuggested();
+                await StartAsync(userInitiated: true);
             }
         }
 
-        public ICommand StartCommand { get; }
-        public ICommand StopCommand { get; }
-        public ICommand ToggleCommand { get; }
-        public ICommand SaveSettingsCommand { get; }
-        public ICommand ResetSettingsCommand { get; }
-        public ICommand ApplyPresetCommand { get; }
-        public ICommand AboutCommand { get; }
-        public ICommand LoadBlocklistCommand { get; }
-
-        private bool CanStart(object? parameter) => !IsRunning;
-
-        private void Start(object? parameter)
+        private async Task StartAsync(bool userInitiated)
         {
+            if (IsBusy) return;
+            _wantRunning = true;
+            IsBusy = true;
+            // Only a person resets the limit. If automatic restarts did, a broken
+            // setup would restart forever.
+            if (userInitiated) _restartAttempts = 0;
+
             try
             {
-                if (!App.IsAdmin)
-                {
-                    Logger.Warn("Start() called without administrator privileges; GoodbyeDPI will likely fail.");
-                }
-
-                _goodbyeDpiService.Start(Settings, _blocklistService);
+                var arguments = CurrentArguments();
+                await Task.Run(() => _dpi.Start(arguments));
+                _activeArguments = arguments;
                 IsRunning = true;
-
-                // Reset watchdog counter on a successful manual start.
-                _restartAttempts = 0;
-                _restartWindowStart = DateTime.UtcNow;
-
-                NotificationService.Instance.ShowNotification(L("AppTitle"), L("Connected"), System.Windows.Forms.ToolTipIcon.Info);
+                Notify(L("Connected"), ToolTipIcon.Info);
             }
             catch (Exception ex)
             {
                 Logger.Error("Error starting GoodbyeDPI.", ex);
-                MessageBox.Show(
-                    string.Format(L("ErrorStartingGoodbyeDpi"), ex.Message, Logger.LogDirectory),
-                    L("Error"),
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                _wantRunning = false;
                 IsRunning = false;
-            }
-        }
-
-        private void Toggle(object? parameter)
-        {
-            if (IsRunning)
-                Stop(null);
-            else
-                Start(null);
-        }
-
-        private bool CanStop(object? parameter) => IsRunning;
-
-        private void Stop(object? parameter)
-        {
-            _goodbyeDpiService.Stop();
-            IsRunning = false;
-            NotificationService.Instance.ShowNotification(L("AppTitle"), L("Disconnected"), System.Windows.Forms.ToolTipIcon.Info);
-        }
-
-        private void SaveSettings(object? parameter)
-        {
-            // Validate user input before persisting / restarting the bypass.
-            if (!ValidateSettings(out var validationError))
-            {
-                MessageBox.Show(validationError, L("InvalidSettings"), MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-
-            // Sync ad-block state
-            _blocklistService.IsEnabled = _settings.AdBlockEnabled;
-            if (_settings.AdBlockEnabled && _blocklistService.DomainCount == 0)
-            {
-                _ = LoadBlocklistInBackgroundAsync();
-            }
-            else if (!_settings.AdBlockEnabled)
-            {
-                _blocklistService.Clear();
-                AdBlockDomainCount = 0;
-                AdBlockStatus = LocalizationService.Instance["NoBlocklistLoaded"];
-            }
-
-            try
-            {
-                _settingsService.Save();
-                MessageBox.Show(L("SettingsSaved"), L("Info"), MessageBoxButton.OK, MessageBoxImage.Information);
-            }
-            catch (Exception ex)
-            {
-                Logger.Error("Failed to save settings.", ex);
-                MessageBox.Show(string.Format(L("ErrorSavingSettings"), ex.Message), L("Error"), MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-
-        private bool ValidateSettings(out string error)
-        {
-            var errors = new System.Collections.Generic.List<string>();
-
-            if (!string.IsNullOrWhiteSpace(_settings.Modeset) && !InputValidator.IsModeset(_settings.Modeset))
-                errors.Add(L("ValidationModeset"));
-
-            if (!string.IsNullOrWhiteSpace(_settings.TTL) && !InputValidator.IsTtl(_settings.TTL))
-                errors.Add(L("ValidationTtl"));
-
-            if (!string.IsNullOrWhiteSpace(_settings.V4Address) && !InputValidator.IsIp(_settings.V4Address))
-                errors.Add(L("ValidationIpV4"));
-
-            if (!string.IsNullOrWhiteSpace(_settings.V6Address) && !InputValidator.IsIp(_settings.V6Address))
-                errors.Add(L("ValidationIpV6"));
-
-            if (!string.IsNullOrWhiteSpace(_settings.V4Port) && !InputValidator.IsPort(_settings.V4Port))
-                errors.Add(L("ValidationPortV4"));
-
-            if (!string.IsNullOrWhiteSpace(_settings.V6Port) && !InputValidator.IsPort(_settings.V6Port))
-                errors.Add(L("ValidationPortV6"));
-
-            if (_settings.AdBlockEnabled && !string.IsNullOrWhiteSpace(_settings.AdBlockListUrl))
-            {
-                if (!InputValidator.IsHttpsUrl(_settings.AdBlockListUrl, out var urlErr))
-                    errors.Add(string.Format(L("ValidationAdBlockUrl"), urlErr));
-            }
-
-            error = string.Join(Environment.NewLine, errors);
-            return errors.Count == 0;
-        }
-
-        private async Task LoadBlocklistAsync()
-        {
-            if (IsLoadingBlocklist) return;
-
-            IsLoadingBlocklist = true;
-            AdBlockStatus = LocalizationService.Instance["DownloadingBlocklist"];
-
-            try
-            {
-                var url = string.IsNullOrWhiteSpace(_settings.AdBlockListUrl)
-                    ? DnsBlocklistService.DefaultBlocklistUrl
-                    : _settings.AdBlockListUrl.Trim();
-
-                if (!InputValidator.IsHttpsUrl(url, out var urlError))
-                {
-                    AdBlockStatus = string.Format(L("ErrorInvalidUrl"), urlError);
-                    Logger.Warn($"LoadBlocklist rejected URL '{url}': {urlError}");
-                    return;
-                }
-
-                await _blocklistService.LoadFromUrlAsync(url);
-                _blocklistService.IsEnabled = _settings.AdBlockEnabled;
-
-                AdBlockDomainCount = _blocklistService.DomainCount;
-                AdBlockStatus = string.Format(
-                    LocalizationService.Instance["DomainsLoaded"],
-                    _blocklistService.DomainCount.ToString("N0"));
-            }
-            catch (Exception ex)
-            {
-                AdBlockStatus = string.Format(L("ErrorInvalidUrl"), ex.Message);
+                var message = App.IsAdmin ? L("StartFailed", ex.Message) : L("NotAdminWarning");
+                ShowToast(message);
+                Notify(message, ToolTipIcon.Error);
             }
             finally
             {
-                IsLoadingBlocklist = false;
+                IsBusy = false;
             }
         }
 
-        private void ResetSettings(object? parameter)
+        private async Task StopAsync()
         {
-            Stop(null);
-            _settingsService.Load(); // Re-load or reset
-            Settings = _settingsService.Data;
-            // In a real app we might want to deep copy or create new instance logic in service
-            MessageBox.Show(L("SettingsReset"), L("Info"), MessageBoxButton.OK, MessageBoxImage.Information);
-        }
-
-        private void ShowAbout(object? parameter)
-        {
-            MessageBox.Show(L("AboutContent"), L("About"), MessageBoxButton.OK, MessageBoxImage.Information);
-        }
-
-        private void ApplyPreset(object? parameter)
-        {
-            if (parameter is Preset preset)
+            _wantRunning = false;
+            IsBusy = true;
+            try { await Task.Run(_dpi.Stop); }
+            finally
             {
-                Settings.UsePreset(preset);
-                // Trigger property change for Settings fields if UI binds to them directly inside Settings object
-                // Since Settings is an object, changes inside it might not notify unless SettingsFile implements INotifyPropertyChanged
-                // For simplicity, we assume UI binds to MainViewModel.Settings which is the same object, 
-                // but deep properties update might not reflect if not notified. 
-                // Ideally SettingsFile should implement INotifyPropertyChanged.
-
-                // Let's hack refresh by re-setting settings if needed or assume bindings are direct.
-                // Better approach: Make SettingsFile observeable.
-                OnPropertyChanged(nameof(Settings));
+                IsRunning = false;
+                IsBusy = false;
             }
         }
 
-        public void Cleanup()
+        private string CurrentArguments() =>
+            GoodbyeDpiService.BuildArguments(Settings, GoodbyeDpiService.WriteTargetList(Settings));
+
+        /// <summary>Tray balloons are only useful while the window is out of sight.</summary>
+        private static void Notify(string message, ToolTipIcon icon)
         {
-            Dispose();
+            if (System.Windows.Application.Current?.MainWindow?.IsVisible == true) return;
+            NotificationService.Instance.ShowNotification("Goodbye Ahmet", message, icon);
+        }
+
+        private void OnUnexpectedExit(object? sender, GoodbyeDpiExitedEventArgs e) => _dispatcher.InvokeAsync(async () =>
+        {
+            if (_disposed || !_wantRunning) return;
+            IsRunning = false;
+            var message = L("GoodbyeDpiCrashed", e.ExitCode);
+            ShowToast(message);
+            Notify(message, ToolTipIcon.Warning);
+
+            if (!Settings.AutoRestartOnCrash) return;
+            var now = DateTime.UtcNow;
+            if (now - _restartWindowStart > RestartWindow)
+            {
+                _restartWindowStart = now;
+                _restartAttempts = 0;
+            }
+            if (_restartAttempts >= MaxRestartsPerWindow)
+            {
+                Logger.Warn("[Watchdog] Restart limit reached.");
+                return;
+            }
+
+            _restartAttempts++;
+            await Task.Delay(TimeSpan.FromSeconds(Math.Pow(2, _restartAttempts)));
+            // The user may have connected, disconnected or quit in the meantime.
+            if (_wantRunning && !IsRunning && !_disposed) await StartAsync(userInitiated: false);
+        });
+
+        // ── Profile finder ────────────────────────────────────
+
+        private async Task FindProfileAsync()
+        {
+            if (IsSettingsOpen && !await CloseSettingsAsync()) return;
+            if (IsBusy) return;
+
+            var wasRunning = IsRunning;
+            if (wasRunning) await StopAsync();
+            IsBusy = true;
+            Preset? best = null;
+            string message;
+            try
+            {
+                var candidates = PresetService.GetPresets();
+                var progress = new Progress<(int Index, Preset Preset)>(p =>
+                {
+                    if (!IsBusy) return;
+                    _finderStatus = $"{p.Preset.Name} ({p.Index + 1}/{candidates.Count})";
+                    RefreshStatus();
+                });
+                (best, var score) = await ProfileFinder.FindAsync(_dpi, candidates, progress);
+                message = L("FinderDone", best?.Name ?? "", score, ProfileFinder.MaxScore);
+            }
+            catch (Exception ex)
+            {
+                Logger.Error("[Finder] Failed.", ex);
+                best = null;
+                message = App.IsAdmin ? L("StartFailed", ex.Message) : L("NotAdminWarning");
+            }
+            _finderStatus = null;
+            IsBusy = false;
+
+            if (best != null)
+            {
+                Settings.UsePreset(best);
+                SyncSelectedPreset();
+                TrySave();
+            }
+            if (best != null || wasRunning) await StartAsync(userInitiated: true);
+            ShowToast(message);
+        }
+
+        // ── Settings ──────────────────────────────────────────
+
+        private async Task<bool> CloseSettingsAsync()
+        {
+            var error = ValidateSettings();
+            if (error != null)
+            {
+                ShowToast(error);
+                return false;
+            }
+            HideToast();
+            IsSettingsOpen = false;
+            SyncSelectedPreset();
+            await CommitAsync();
+            return true;
+        }
+
+        /// <summary>Saves, then brings Windows and the running bypass in line with the settings.</summary>
+        private async Task CommitAsync()
+        {
+            TrySave();
+            if (Settings.LaunchOnStart != _autostartApplied) await ApplyAutostartAsync();
+            if (IsRunning && !IsBusy && CurrentArguments() != _activeArguments) await StartAsync(userInitiated: true);
+        }
+
+        private async Task ApplyAutostartAsync()
+        {
+            var enabled = Settings.LaunchOnStart;
+            try
+            {
+                await Task.Run(() => AutostartService.Apply(enabled));
+                _autostartApplied = enabled;
+            }
+            catch (Exception ex)
+            {
+                Logger.Error("[Autostart] Could not update the scheduled task.", ex);
+                ShowToast(L("AutostartFailed"));
+            }
+        }
+
+        private void SyncSelectedPreset()
+        {
+            _selectedPreset = Presets.FirstOrDefault(Settings.Matches);
+            OnPropertyChanged(nameof(SelectedPreset));
+        }
+
+        private bool TrySave()
+        {
+            try
+            {
+                _settingsService.Save();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                ShowToast(L("ErrorSavingSettings", ex.Message));
+                return false;
+            }
+        }
+
+        private string? ValidateSettings()
+        {
+            static bool Bad(string value, Func<string?, bool> check) => !string.IsNullOrWhiteSpace(value) && !check(value);
+
+            if (Bad(Settings.Modeset, InputValidator.IsModeset)) return L("ValidationModeset");
+            if (Bad(Settings.TTL, InputValidator.IsTtl)) return L("ValidationTtl");
+            if (!InputValidator.TryNormalizeExtraArgs(Settings.ExtraArgs, out _)) return L("ValidationExtraArgs");
+            if (Bad(Settings.V4Address, InputValidator.IsIp)) return L("ValidationIpV4");
+            if (Bad(Settings.V6Address, InputValidator.IsIp)) return L("ValidationIpV6");
+            if (Bad(Settings.V4Port, InputValidator.IsPort)) return L("ValidationPortV4");
+            if (Bad(Settings.V6Port, InputValidator.IsPort)) return L("ValidationPortV6");
+            if (Settings.TargetedMode && InputValidator.ParseHosts(Settings.TargetSites).Count == 0) return L("ValidationTargets");
+            return null;
+        }
+
+        private void ResetSettings()
+        {
+            _settingsService.ResetToDefaults();
+            OnPropertyChanged(nameof(Settings));
+            SyncSelectedPreset();
+            ShowToast(L("SettingsReset"));
+        }
+
+        private void OpenLogFolder() =>
+            Process.Start(new ProcessStartInfo(Logger.LogDirectory) { UseShellExecute = true });
+
+        // ── Presets ───────────────────────────────────────────
+
+        private static Preset Starred(Preset p)
+        {
+            var copy = new SettingsFile();
+            copy.UsePreset(p);
+            return Snapshot(copy, $"★ {p.Name}");
+        }
+
+        private static Preset Snapshot(SettingsFile s, string name) => new()
+        {
+            Name = name,
+            Modeset = s.Modeset,
+            TTL = s.TTL,
+            ExtraArgs = s.ExtraArgs,
+            DNSV4Address = s.V4Address,
+            DNSV4Port = s.V4Port,
+            DNSV6Address = s.V6Address,
+            DNSV6Port = s.V6Port,
+        };
+
+        private void ImportPresets()
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "JSON (*.json)|*.json" };
+            if (dialog.ShowDialog() != true) return;
+            try
+            {
+                var imported = PresetImportExportService.ImportFromFile(dialog.FileName);
+                var stored = PresetImportExportService.LoadCustom();
+                stored.AddRange(imported);
+                PresetImportExportService.SaveCustom(stored);
+                foreach (var p in imported) Presets.Add(Starred(p));
+                ShowToast(L("PresetsImported", imported.Count));
+            }
+            catch (Exception ex)
+            {
+                Logger.Error("Preset import failed.", ex);
+                ShowToast(L("ImportFailed", ex.Message));
+            }
+        }
+
+        private void ExportPresets()
+        {
+            var dialog = new Microsoft.Win32.SaveFileDialog { Filter = "JSON (*.json)|*.json", FileName = "goodbye-ahmet-presets.json" };
+            if (dialog.ShowDialog() != true) return;
+            try
+            {
+                var presets = PresetImportExportService.LoadCustom();
+                presets.Add(Snapshot(Settings, "Exported Configuration"));
+                PresetImportExportService.ExportToFile(dialog.FileName, presets);
+                ShowToast(L("PresetsExported"));
+            }
+            catch (Exception ex)
+            {
+                Logger.Error("Preset export failed.", ex);
+                ShowToast(L("ExportFailed", ex.Message));
+            }
+        }
+
+        // ── Updates ───────────────────────────────────────────
+
+        private bool _isUpdateAvailable;
+        public bool IsUpdateAvailable { get => _isUpdateAvailable; private set => SetProperty(ref _isUpdateAvailable, value); }
+
+        private string _updateText = "";
+        public string UpdateText { get => _updateText; private set => SetProperty(ref _updateText, value); }
+
+        private double _updateProgress;
+        public double UpdateProgress { get => _updateProgress; private set => SetProperty(ref _updateProgress, value); }
+
+        private bool _isUpdating;
+        public bool IsUpdating
+        {
+            get => _isUpdating;
+            private set
+            {
+                if (SetProperty(ref _isUpdating, value)) CommandManager.InvalidateRequerySuggested();
+            }
+        }
+
+        private async Task CheckForUpdateAsync(bool manual)
+        {
+            if (IsUpdating) return;
+            IsUpdating = true;
+            try
+            {
+                var found = await UpdateService.CheckAsync();
+                if (found == null)
+                {
+                    if (manual) ShowToast(L("UpToDate"));
+                    return;
+                }
+                if (found.Version != _update?.Version) _stagedUpdate = null;
+                _update = found;
+                UpdateText = L("UpdateAvailable", found.Version);
+                IsUpdateAvailable = true;
+
+                if (Settings.CheckForUpdates && _stagedUpdate == null) await DownloadUpdateAsync(found);
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn("[Update] Check or download failed.", ex);
+                if (manual) ShowToast(L("UpdateFailed", ex.Message));
+            }
+            finally
+            {
+                IsUpdating = false;
+            }
+        }
+
+        private async Task DownloadUpdateAsync(UpdateService.UpdateInfo update)
+        {
+            try
+            {
+                UpdateText = L("UpdateDownloading", update.Version);
+                _stagedUpdate = await UpdateService.DownloadAsync(update, new Progress<double>(p => UpdateProgress = p));
+                UpdateText = L("UpdateReady", update.Version);
+            }
+            catch
+            {
+                UpdateText = L("UpdateAvailable", update.Version);
+                throw;
+            }
+            finally
+            {
+                UpdateProgress = 0;
+            }
+        }
+
+        private async Task InstallUpdateAsync(bool hidden)
+        {
+            if (_update == null || IsUpdating) return;
+            if (!UpdateService.CanInstall)
+            {
+                ShowToast(L("UpdateNeedsExe"));
+                return;
+            }
+
+            IsUpdating = true;
+            var wasRunning = IsRunning;
+            try
+            {
+                if (_stagedUpdate == null) await DownloadUpdateAsync(_update);
+                if (IsRunning) await StopAsync();
+                var staged = _stagedUpdate!;
+                await Task.Run(() => UpdateService.ReplaceFiles(staged, AppPaths.AppBaseDirectory));
+                UpdateService.Relaunch(hidden, wasRunning);
+                System.Windows.Application.Current.Shutdown();
+            }
+            catch (Exception ex)
+            {
+                Logger.Error("[Update] Installation failed.", ex);
+                _stagedUpdate = null;
+                ShowToast(L("UpdateFailed", ex.Message));
+                if (wasRunning && !IsRunning) await StartAsync(userInitiated: true);
+            }
+            finally
+            {
+                IsUpdating = false;
+            }
         }
 
         public void Dispose()
         {
-            try
-            {
-                _goodbyeDpiService.UnexpectedExit -= OnGoodbyeDpiUnexpectedExit;
-                _goodbyeDpiService.Dispose();
-            }
-            catch (Exception ex)
-            {
-                Logger.Warn("Cleanup error.", ex);
-            }
+            if (_disposed) return;
+            _disposed = true;
+            _clock.Stop();
+            _toastTimer.Stop();
+            _updateTimer.Stop();
+            _dpi.UnexpectedExit -= OnUnexpectedExit;
+            _dpi.Dispose();
         }
     }
 }

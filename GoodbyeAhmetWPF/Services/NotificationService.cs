@@ -53,10 +53,24 @@ namespace GoodbyeAhmetWPF.Services
             _notifyIcon.DoubleClick += _doubleClickHandler;
         }
 
-        public void AddContextMenuItem(string text, Action action)
+        /// <summary>Fills the tray menu. Labels are localization keys, read each time it opens.</summary>
+        public void SetMenu(params (string Key, Action Action)[] items)
         {
-            _contextMenu.Items.Add(text, null, (s, e) => action?.Invoke());
+            _contextMenu.Items.Clear();
+            foreach (var (key, action) in items)
+            {
+                var item = new ToolStripMenuItem(LocalizationService.Instance[key]) { Tag = key };
+                item.Click += (_, _) => action();
+                _contextMenu.Items.Add(item);
+            }
+            _contextMenu.Opening += (_, _) =>
+            {
+                foreach (ToolStripItem item in _contextMenu.Items)
+                    item.Text = LocalizationService.Instance[(string)item.Tag!];
+            };
         }
+
+        public void SetStatus(string text) => _notifyIcon.Text = text.Length > 63 ? text[..63] : text;
 
         public void ShowNotification(string title, string content, ToolTipIcon icon = ToolTipIcon.Info)
         {

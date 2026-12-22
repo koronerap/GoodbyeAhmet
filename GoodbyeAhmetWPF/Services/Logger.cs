@@ -23,6 +23,14 @@ namespace GoodbyeAhmetWPF.Services
 
         private static string InitializeLogDirectory()
         {
+            var overrideDir = Environment.GetEnvironmentVariable("GOODBYEAHMET_DATA");
+            if (!string.IsNullOrWhiteSpace(overrideDir))
+            {
+                var logs = Path.Combine(overrideDir, "logs");
+                Directory.CreateDirectory(logs);
+                return logs;
+            }
+
             string baseDir;
             try
             {

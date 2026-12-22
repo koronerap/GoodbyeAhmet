@@ -76,11 +76,28 @@ namespace GoodbyeAhmetWPF.Models
             set { _adBlockEnabled = value; OnPropertyChanged(); }
         }
 
-        private string _adBlockListUrl = "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts";
-        public string AdBlockListUrl
+        private string _extraArgs = "";
+        public string ExtraArgs
         {
-            get => _adBlockListUrl;
-            set { _adBlockListUrl = value; OnPropertyChanged(); }
+            get => _extraArgs;
+            set { _extraArgs = value; OnPropertyChanged(); }
+        }
+
+        private bool _targetedMode = false;
+        /// <summary>Apply the bypass only to <see cref="TargetSites"/>.</summary>
+        public bool TargetedMode
+        {
+            get => _targetedMode;
+            set { _targetedMode = value; OnPropertyChanged(); }
+        }
+
+        private string _targetSites = string.Join('\n',
+            "discord.com", "discord.gg", "discordapp.com", "discordapp.net", "discord.media",
+            "roblox.com", "rbxcdn.com", "wattpad.com", "pastebin.com");
+        public string TargetSites
+        {
+            get => _targetSites;
+            set { _targetSites = value; OnPropertyChanged(); }
         }
 
         private bool _autoRestartOnCrash = true;
@@ -97,10 +114,10 @@ namespace GoodbyeAhmetWPF.Models
             set { _checkForUpdates = value; OnPropertyChanged(); }
         }
 
-        public SettingsFile()
-        {
-            // Default initialization if needed
-        }
+        public bool Matches(Preset p) =>
+            Modeset == p.Modeset && TTL == p.TTL && ExtraArgs == p.ExtraArgs &&
+            V4Address == p.DNSV4Address && V4Port == p.DNSV4Port &&
+            V6Address == p.DNSV6Address && V6Port == p.DNSV6Port;
 
         public void UsePreset(Preset preset)
         {
@@ -110,6 +127,7 @@ namespace GoodbyeAhmetWPF.Models
             V4Port = preset.DNSV4Port;
             V6Address = preset.DNSV6Address;
             V6Port = preset.DNSV6Port;
+            ExtraArgs = preset.ExtraArgs;
         }
 
         public event PropertyChangedEventHandler? PropertyChanged;

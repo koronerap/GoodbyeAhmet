@@ -104,6 +104,7 @@ namespace GoodbyeAhmetWPF.Services
                 if (!string.IsNullOrEmpty(p.DNSV6Address) && !InputValidator.IsIp(p.DNSV6Address)) p.DNSV6Address = "";
                 if (!string.IsNullOrEmpty(p.DNSV4Port) && !InputValidator.IsPort(p.DNSV4Port)) p.DNSV4Port = "";
                 if (!string.IsNullOrEmpty(p.DNSV6Port) && !InputValidator.IsPort(p.DNSV6Port)) p.DNSV6Port = "";
+                p.ExtraArgs = InputValidator.TryNormalizeExtraArgs(p.ExtraArgs, out var extra) ? extra : "";
                 if (p.Name.Length > 80) p.Name = p.Name[..80];
                 result.Add(p);
             }

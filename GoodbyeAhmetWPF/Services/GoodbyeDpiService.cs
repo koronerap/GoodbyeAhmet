@@ -1,249 +1,248 @@
-using System;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using GoodbyeAhmetWPF.Models;
 
 namespace GoodbyeAhmetWPF.Services
 {
-    public class GoodbyeDpiService : IDisposable
+    /// <summary>Owns the goodbyedpi.exe child process.</summary>
+    public sealed class GoodbyeDpiService : IDisposable
     {
-        private Process? _process;
+        // AdGuard's public ad-blocking resolver on its alternate port, which
+        // providers that hijack port 53 do not intercept.
+        private const string AdBlockV4 = "94.140.14.14";
+        private const string AdBlockV6 = "2a10:50c0::ad1:ff";
+        private const string AdBlockPort = "5353";
+
+        // GoodbyeDPI exits within a few milliseconds when the driver or an
+        // argument is bad, so a short wait separates "started" from "failed".
+        private const int StartupProbeMs = 700;
+
         private readonly object _lock = new();
-        private bool _stopRequested;
+        private Process? _process;
 
-        // Path logic needs to be robust.
-        // Assuming the essentials folder is copied to the output directory, same as the WinForms app.
-        private static string APP_PATH_64 => Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"essentials\goodbyedpi\x86_64\goodbyedpi.exe");
-        private static string APP_PATH_32 => Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"essentials\goodbyedpi\x86\goodbyedpi.exe");
-
-        private static string APP_PATH => Environment.Is64BitProcess ? APP_PATH_64 : APP_PATH_32;
+        private static string ExePath => Path.Combine(
+            AppPaths.AppBaseDirectory, "essentials", "goodbyedpi",
+            Environment.Is64BitOperatingSystem ? "x86_64" : "x86", "goodbyedpi.exe");
 
         /// <summary>
-        /// Raised on the thread pool when the underlying GoodbyeDPI process exits unexpectedly
-        /// (i.e. the user did not call Stop()). Subscribers should marshal to the UI thread.
+        /// Raised on a pool thread when the process dies without Stop() being called.
         /// </summary>
         public event EventHandler<GoodbyeDpiExitedEventArgs>? UnexpectedExit;
 
-        public bool IsRunning
-        {
-            get
-            {
-                lock (_lock)
-                {
-                    return _process != null && !_process.HasExited;
-                }
-            }
-        }
-
-        public void Start(SettingsFile settings, DnsBlocklistService? blocklist = null)
+        /// <summary>
+        /// Starts GoodbyeDPI and blocks briefly until it has proven to stay alive.
+        /// Call from a background thread.
+        /// </summary>
+        public void Start(string arguments)
         {
             lock (_lock)
             {
-                if (_process != null && !_process.HasExited)
+                StopLocked();
+                KillOrphans();
+
+                var exe = ExePath;
+                if (!File.Exists(exe))
+                    throw new FileNotFoundException($"GoodbyeDPI not found: {exe}", exe);
+
+                foreach (var file in Directory.GetFiles(Path.GetDirectoryName(exe)!))
                 {
-                    Logger.Debug("GoodbyeDpiService.Start ignored: already running.");
-                    return;
+                    if (!BinaryIntegrityService.Verify(file))
+                        throw new InvalidOperationException($"File failed its integrity check: {file}");
                 }
 
-                // Dispose any previous (already-exited) handle before creating a new one.
-                _process?.Dispose();
-                _process = null;
+                Logger.Info($"Starting GoodbyeDPI: {arguments}");
 
-                if (!File.Exists(APP_PATH))
+                var output = new StringBuilder();
+                var proc = new Process
                 {
-                    var msg = $"GoodbyeDPI not found at: {APP_PATH}";
-                    Logger.Error(msg);
-                    throw new FileNotFoundException(msg, APP_PATH);
-                }
-
-                if (!BinaryIntegrityService.Verify(APP_PATH))
-                {
-                    var msg = $"GoodbyeDPI binary failed integrity check: {APP_PATH}";
-                    Logger.Error(msg);
-                    throw new InvalidOperationException(msg);
-                }
-
-                var startInfo = new ProcessStartInfo(APP_PATH)
-                {
-                    CreateNoWindow = true,
-                    UseShellExecute = false,
-                    WindowStyle = ProcessWindowStyle.Hidden,
-                    WorkingDirectory = Path.GetDirectoryName(APP_PATH) ?? AppDomain.CurrentDomain.BaseDirectory,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
+                    StartInfo = new ProcessStartInfo(exe, arguments)
+                    {
+                        CreateNoWindow = true,
+                        UseShellExecute = false,
+                        WorkingDirectory = Path.GetDirectoryName(exe)!,
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true,
+                    },
                 };
 
-                BuildArguments(startInfo, settings, blocklist);
-
-                Logger.Info($"Starting GoodbyeDPI: \"{APP_PATH}\" {startInfo.Arguments}");
-
-                _stopRequested = false;
-                try
+                void OnLine(object _, DataReceivedEventArgs e)
                 {
-                    var proc = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
-                    proc.Exited += OnProcessExited;
-                    proc.OutputDataReceived += (_, e) => { if (e.Data != null) Logger.Debug("[gdpi-out] " + e.Data); };
-                    proc.ErrorDataReceived += (_, e) => { if (e.Data != null) Logger.Warn("[gdpi-err] " + e.Data); };
+                    if (string.IsNullOrWhiteSpace(e.Data)) return;
+                    Logger.Debug("[gdpi] " + e.Data);
+                    lock (output) { if (output.Length < 4000) output.AppendLine(e.Data); }
+                }
+                proc.OutputDataReceived += OnLine;
+                proc.ErrorDataReceived += OnLine;
 
-                    if (!proc.Start())
+                proc.Start();
+                proc.BeginOutputReadLine();
+                proc.BeginErrorReadLine();
+
+                if (proc.WaitForExit(StartupProbeMs))
+                {
+                    proc.WaitForExit(); // drain redirected output
+                    var code = proc.ExitCode;
+                    proc.Dispose();
+                    string reason;
+                    lock (output)
                     {
-                        proc.Dispose();
-                        throw new InvalidOperationException("Process.Start returned false.");
+                        reason = output.ToString().Split('\n')
+                            .FirstOrDefault(l => l.Contains("error", StringComparison.OrdinalIgnoreCase))?.Trim() ?? "";
                     }
-
-                    proc.BeginOutputReadLine();
-                    proc.BeginErrorReadLine();
-
-                    _process = proc;
+                    throw new InvalidOperationException($"GoodbyeDPI exited immediately (code {code}). {reason}".Trim());
                 }
-                catch (Exception ex)
-                {
-                    Logger.Error("Failed to start GoodbyeDPI process.", ex);
-                    throw;
-                }
+
+                _process = proc;
+                proc.Exited += OnProcessExited;
+                proc.EnableRaisingEvents = true;
             }
-        }
-
-        private static void BuildArguments(ProcessStartInfo startInfo, SettingsFile settings, DnsBlocklistService? blocklist)
-        {
-            var arguments = new StringBuilder();
-
-            // Whitelist every user-controlled value to prevent argument injection.
-            if (InputValidator.IsModeset(settings.Modeset))
-                arguments.Append(settings.Modeset).Append(' ');
-
-            if (InputValidator.IsTtl(settings.TTL))
-                arguments.Append("--set-ttl ").Append(settings.TTL).Append(' ');
-
-            if (InputValidator.IsIp(settings.V4Address))
-                arguments.Append("--dns-addr ").Append(settings.V4Address).Append(' ');
-
-            if (InputValidator.IsPort(settings.V4Port))
-                arguments.Append("--dns-port ").Append(settings.V4Port).Append(' ');
-
-            if (InputValidator.IsIp(settings.V6Address))
-                arguments.Append("--dnsv6-addr ").Append(settings.V6Address).Append(' ');
-
-            if (InputValidator.IsPort(settings.V6Port))
-                arguments.Append("--dnsv6-port ").Append(settings.V6Port);
-
-            // Ad-block: supply custom blacklist file to GoodbyeDPI
-            if (settings.AdBlockEnabled && blocklist != null && blocklist.IsEnabled && blocklist.DomainCount > 0)
-            {
-                var blacklistPath = AppPaths.CustomHostsPath;
-                if (File.Exists(blacklistPath))
-                {
-                    arguments.Append(" --blacklist \"").Append(blacklistPath).Append('"');
-                }
-                else
-                {
-                    Logger.Warn($"Ad-block enabled but blacklist file missing: {blacklistPath}");
-                }
-            }
-
-            startInfo.Arguments = arguments.ToString().Trim();
-        }
-
-        private void OnProcessExited(object? sender, EventArgs e)
-        {
-            if (sender is not Process proc) return;
-
-            int exitCode;
-            try { exitCode = proc.ExitCode; }
-            catch { exitCode = -1; }
-
-            Logger.Info($"GoodbyeDPI process exited. Code={exitCode}, StopRequested={_stopRequested}");
-
-            // Snapshot whether this was unexpected before we clear state.
-            var unexpected = !_stopRequested;
-
-            lock (_lock)
-            {
-                if (ReferenceEquals(_process, proc))
-                {
-                    try { _process.Dispose(); } catch { /* ignore */ }
-                    _process = null;
-                }
-            }
-
-            if (unexpected)
-            {
-                try
-                {
-                    UnexpectedExit?.Invoke(this, new GoodbyeDpiExitedEventArgs(exitCode));
-                }
-                catch (Exception ex)
-                {
-                    Logger.Warn("UnexpectedExit handler threw.", ex);
-                }
-            }
+            FlushDns();
         }
 
         public void Stop()
         {
-            _stopRequested = true;
-            KillProcesses();
+            lock (_lock) StopLocked();
+            FlushDns();
         }
 
-        private void KillProcesses()
+        private void StopLocked()
+        {
+            var proc = _process;
+            if (proc == null) return;
+            _process = null;
+
+            // Detach first: an intentional stop must never look like a crash.
+            proc.Exited -= OnProcessExited;
+            Kill(proc);
+            Logger.Info("GoodbyeDPI stopped.");
+        }
+
+        /// <summary>
+        /// Removes copies of our own goodbyedpi.exe left over from a crash. Two
+        /// instances would each rewrite the other's packets.
+        /// </summary>
+        private static void KillOrphans()
+        {
+            foreach (var p in Process.GetProcessesByName("goodbyedpi"))
+            {
+                string? path = null;
+                try { path = p.MainModule?.FileName; } catch { /* not ours to inspect */ }
+
+                if (string.Equals(path, ExePath, StringComparison.OrdinalIgnoreCase))
+                {
+                    Kill(p);
+                }
+                else
+                {
+                    Logger.Warn($"Another GoodbyeDPI is running (pid {p.Id}, {path ?? "unknown path"}).");
+                    p.Dispose();
+                }
+            }
+        }
+
+        private static void Kill(Process p)
         {
             try
             {
-                // Kill all instances of goodbyedpi to be safe.
-                foreach (var p in Process.GetProcessesByName("goodbyedpi"))
-                {
-                    try
-                    {
-                        if (!p.HasExited)
-                            p.Kill();
-                    }
-                    catch (Exception ex)
-                    {
-                        Logger.Warn($"Process {p.Id} kill error.", ex);
-                    }
-                    finally
-                    {
-                        p.Dispose();
-                    }
-                }
-
-                lock (_lock)
-                {
-                    if (_process != null)
-                    {
-                        try
-                        {
-                            if (!_process.HasExited)
-                                _process.Kill();
-                        }
-                        catch (Exception ex)
-                        {
-                            Logger.Warn("Main process kill error.", ex);
-                        }
-                        finally
-                        {
-                            _process.Dispose();
-                            _process = null;
-                        }
-                    }
-                }
+                p.Kill();
+                p.WaitForExit(3000);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
             {
-                Logger.Error("KillProcesses general error.", ex);
+                Logger.Debug($"Kill skipped: {ex.Message}");
+            }
+            finally
+            {
+                p.Dispose();
             }
         }
 
-        public void Dispose()
+        private void OnProcessExited(object? sender, EventArgs e)
         {
-            try { Stop(); } catch { /* ignore */ }
+            var proc = (Process)sender!;
+            int code;
+            lock (_lock)
+            {
+                if (!ReferenceEquals(_process, proc)) return;
+                _process = null;
+                try { code = proc.ExitCode; } catch { code = -1; }
+                proc.Dispose();
+            }
+            Logger.Warn($"GoodbyeDPI exited unexpectedly. Code={code}");
+            UnexpectedExit?.Invoke(this, new GoodbyeDpiExitedEventArgs(code));
         }
+
+        /// <summary>
+        /// Builds the command line. Every value is re-validated here because the
+        /// settings file can be edited outside the app.
+        /// </summary>
+        public static string BuildArguments(SettingsFile s, string? targetListPath = null)
+        {
+            var args = new List<string>();
+
+            if (InputValidator.IsModeset(s.Modeset)) args.Add(s.Modeset);
+            if (InputValidator.TryNormalizeExtraArgs(s.ExtraArgs, out var extra) && extra.Length > 0) args.Add(extra);
+            if (InputValidator.IsTtl(s.TTL)) args.Add($"--set-ttl {s.TTL}");
+
+            if (s.AdBlockEnabled)
+            {
+                AddDns(args, "--dns", AdBlockV4, AdBlockPort);
+                AddDns(args, "--dnsv6", AdBlockV6, AdBlockPort);
+            }
+            else
+            {
+                AddDns(args, "--dns", s.V4Address, s.V4Port);
+                AddDns(args, "--dnsv6", s.V6Address, s.V6Port);
+            }
+
+            if (targetListPath != null)
+            {
+                // --allow-no-sni: browsers send ClientHellos larger than one packet,
+                // so the host name is sometimes not in the part GoodbyeDPI can see.
+                args.Add($"--blacklist \"{targetListPath}\" --allow-no-sni");
+            }
+
+            return string.Join(' ', args);
+        }
+
+        // GoodbyeDPI refuses to start when a port is given without its address.
+        private static void AddDns(List<string> args, string prefix, string address, string port)
+        {
+            if (!InputValidator.IsIp(address)) return;
+            args.Add($"{prefix}-addr {address}");
+            if (InputValidator.IsPort(port)) args.Add($"{prefix}-port {port}");
+        }
+
+        /// <summary>
+        /// Writes the site list for targeted mode. Returns null when targeted mode
+        /// is off or the list has no usable entry.
+        /// </summary>
+        public static string? WriteTargetList(SettingsFile s)
+        {
+            if (!s.TargetedMode) return null;
+            var hosts = InputValidator.ParseHosts(s.TargetSites);
+            if (hosts.Count == 0) return null;
+            File.WriteAllText(AppPaths.TargetListPath, string.Join('\n', hosts) + "\n", new UTF8Encoding(false));
+            return AppPaths.TargetListPath;
+        }
+
+        [DllImport("dnsapi.dll")]
+        private static extern bool DnsFlushResolverCache();
+
+        /// <summary>Drops answers cached from the previous resolver.</summary>
+        public static void FlushDns()
+        {
+            try { DnsFlushResolverCache(); }
+            catch (Exception ex) { Logger.Debug("DNS flush failed: " + ex.Message); }
+        }
+
+        public void Dispose() => Stop();
     }
 
-    public sealed class GoodbyeDpiExitedEventArgs : EventArgs
+    public sealed class GoodbyeDpiExitedEventArgs(int exitCode) : EventArgs
     {
-        public int ExitCode { get; }
-        public GoodbyeDpiExitedEventArgs(int exitCode) => ExitCode = exitCode;
+        public int ExitCode { get; } = exitCode;
     }
 }

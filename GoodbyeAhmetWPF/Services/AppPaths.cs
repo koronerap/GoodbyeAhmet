@@ -17,14 +17,21 @@ namespace GoodbyeAhmetWPF.Services
         public static string UserDataDirectory => _userDataDir.Value;
 
         public static string SettingsFilePath => Path.Combine(UserDataDirectory, "settings.json");
-        public static string BlocklistCachePath => Path.Combine(UserDataDirectory, "blocklist_cache.txt");
-        public static string CustomHostsPath => Path.Combine(UserDataDirectory, "custom_hosts.txt");
+        public static string TargetListPath => Path.Combine(UserDataDirectory, "target_sites.txt");
 
         /// <summary>Read-only directory shipped with the app (essentials/goodbyedpi/etc.).</summary>
         public static string AppBaseDirectory => AppDomain.CurrentDomain.BaseDirectory;
 
         private static string InitializeUserDataDir()
         {
+            // Lets a development build run without touching the real settings.
+            var overrideDir = Environment.GetEnvironmentVariable("GOODBYEAHMET_DATA");
+            if (!string.IsNullOrWhiteSpace(overrideDir))
+            {
+                Directory.CreateDirectory(overrideDir);
+                return overrideDir;
+            }
+
             string baseDir;
             try
             {

@@ -7,7 +7,7 @@ namespace GoodbyeAhmetWPF.Services
     /// <summary>
     /// Centralized factory for HttpClient instances configured to honor the
     /// system proxy. Using one factory keeps timeouts, proxy, and TLS
-    /// settings consistent across blocklist downloads and update checks.
+    /// settings consistent across update checks and downloads.
     /// </summary>
     public static class HttpClientFactory
     {
