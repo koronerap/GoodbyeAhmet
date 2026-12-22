@@ -22,13 +22,15 @@ Remove-Item (Join-Path $PSScriptRoot 'bin\Release\net10.0-android\*-Signed.apk')
 $secure = Read-Host 'Keystore password' -AsSecureString
 $env:GA_KEY_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))
 
+# global.json, which picks the SDK that has the Android workload, is found from the current folder.
+Push-Location $PSScriptRoot
 try {
     dotnet publish $project -c Release -o (Join-Path $out 'build') -p:AndroidSdkDirectory=$AndroidSdk "-p:JavaSdkDirectory=$Jdk" `
         -p:AndroidKeyStore=true -p:AndroidSigningKeyStore=$Keystore -p:AndroidSigningKeyAlias=$Alias `
         -p:AndroidSigningStorePass=env:GA_KEY_PASSWORD -p:AndroidSigningKeyPass=env:GA_KEY_PASSWORD
     if ($LASTEXITCODE -ne 0) { throw 'Publish failed.' }
 }
-finally { Remove-Item Env:GA_KEY_PASSWORD }
+finally { Pop-Location; Remove-Item Env:GA_KEY_PASSWORD }
 
 Copy-Item (Join-Path $out 'build\com.goodbyeahmet.dpi-Signed.apk') $apk -Force
 $env:JAVA_HOME = $Jdk
