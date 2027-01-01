@@ -27,9 +27,12 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>A short message for the user.</summary>
     public event Action<string>? Notified;
 
-    public MainViewModel(SettingsService settings, DnsBlocklistService blocklist)
+    public RoomViewModel Room { get; }
+
+    public MainViewModel(SettingsService settings, DnsBlocklistService blocklist, RoomViewModel room)
     {
-        (_settings, _blocklist) = (settings, blocklist);
+        (_settings, _blocklist, Room) = (settings, blocklist, room);
+        Room.Notified += message => Notified?.Invoke(message);
         var dispatcher = Application.Current!.Dispatcher;
         _clock = dispatcher.CreateTimer();
         _clock.Interval = TimeSpan.FromSeconds(1);

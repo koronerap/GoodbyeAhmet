@@ -4,6 +4,7 @@
              xmlns:vm="clr-namespace:GoodbyeAhmet.Mobile.ViewModels"
              xmlns:s="clr-namespace:GoodbyeAhmet.Mobile.Services"
              xmlns:c="clr-namespace:GoodbyeAhmet.Mobile.Controls"
+             xmlns:r="clr-namespace:GoodbyeAhmet.Rooms"
              xmlns:a="clr-namespace:GoodbyeAhmet.Mobile.Platforms.Android"
              x:Class="GoodbyeAhmet.Mobile.MainPage" x:DataType="vm:MainViewModel"
              BackgroundColor="{StaticResource Night}" SafeAreaEdges="None">
@@ -24,9 +25,15 @@
 
             <Grid RowDefinitions="60,Auto,*,Auto" SafeAreaEdges="Container">
                 <Label Text="Goodbye Ahmet" FontFamily="sans-serif-medium" FontSize="20" VerticalOptions="Center" Margin="22,0"/>
-                <ImageButton Style="{StaticResource IconButton}" Clicked="OnOpenSettings" HorizontalOptions="End" Margin="6,0" SemanticProperties.Description="{Binding [SettingsTitle], Source={x:Static s:LocalizationService.Instance}, x:DataType=s:LocalizationService}">
-                    <ImageButton.Source><FontImageSource Glyph="&#x2699;&#xFE0E;" Size="28" Color="White"/></ImageButton.Source>
-                </ImageButton>
+                <HorizontalStackLayout HorizontalOptions="End" Margin="6,0">
+                    <Grid>
+                        <ImageButton Style="{StaticResource IconButton}" Source="ic_people" Clicked="OnOpenRoom" SemanticProperties.Description="{Binding [RoomTitle], Source={x:Static s:LocalizationService.Instance}, x:DataType=s:LocalizationService}"/>
+                        <Ellipse Fill="{StaticResource Apricot}" WidthRequest="9" HeightRequest="9" HorizontalOptions="End" VerticalOptions="Start" Margin="0,13,9,0" IsVisible="{Binding Room.IsInRoom}" InputTransparent="True"/>
+                    </Grid>
+                    <ImageButton Style="{StaticResource IconButton}" Clicked="OnOpenSettings" SemanticProperties.Description="{Binding [SettingsTitle], Source={x:Static s:LocalizationService.Instance}, x:DataType=s:LocalizationService}">
+                        <ImageButton.Source><FontImageSource Glyph="&#x2699;&#xFE0E;" Size="28" Color="White"/></ImageButton.Source>
+                    </ImageButton>
+                </HorizontalStackLayout>
 
                 <Border Grid.Row="1" IsVisible="{Binding IsUpdateVisible}" BackgroundColor="{StaticResource Veil}" StrokeThickness="0" StrokeShape="RoundRectangle 14" Padding="16,8,8,8" Margin="16,0">
                     <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="10">
@@ -159,6 +166,71 @@
                     <Label Text="{Binding [Credits], Source={x:Static s:LocalizationService.Instance}, x:DataType=s:LocalizationService}" Style="{StaticResource Hint}" Margin="0,20,0,0"/>
                 </VerticalStackLayout>
             </ScrollView>
+        </Grid>
+
+        <!-- Game room -->
+        <Grid x:Name="RoomPanel" IsVisible="False" InputTransparent="False" BackgroundColor="{StaticResource Panel}" RowDefinitions="Auto,*" SafeAreaEdges="Container"
+              BindingContext="{Binding Room, x:DataType='vm:MainViewModel'}" x:DataType="vm:RoomViewModel">
+            <Grid ColumnDefinitions="Auto,*" HeightRequest="60" Padding="6,0">
+                <ImageButton Style="{StaticResource IconButton}" Clicked="OnClosePanel" SemanticProperties.Description="{Binding [Back], Source={x:Static s:LocalizationService.Instance}, x:DataType=s:LocalizationService}">
+                    <ImageButton.Source><FontImageSource Glyph="&#x2190;" FontFamily="sans-serif" Size="28" Color="White"/></ImageButton.Source>
+                </ImageButton>
+                <Label Grid.Column="1" Text="{Binding [RoomTitle], Source={x:Static s:LocalizationService.Instance}, x:DataType=s:LocalizationService}" FontFamily="sans-serif-medium" FontSize="20" VerticalOptions="Center" Margin="4,0"/>
+            </Grid>
+
+            <!-- Outside a room -->
+            <ScrollView Grid.Row="1" IsVisible="{Binding IsOutside}">
+                <VerticalStackLayout Padding="22,8,22,32" Spacing="8">
+                    <Label Text="{Binding [RoomIntro], Source={x:Static s:LocalizationService.Instance}, x:DataType=s:LocalizationService}" Style="{StaticResource Hint}" Margin="0,0,0,20"/>
+                    <Label Text="{Binding [RoomMemberName], Source={x:Static s:LocalizationService.Instance}, x:DataType=s:LocalizationService}"/>
+                    <Border Style="{StaticResource FieldBox}">
+                        <Entry Text="{Binding MemberName}" MaxLength="{x:Static r:RoomMember.MaxNameLength}" SemanticProperties.Description="{Binding [RoomMemberName], Source={x:Static s:LocalizationService.Instance}, x:DataType=s:LocalizationService}"/>
+                    </Border>
+                    <Button Text="{Binding [CreateRoom], Source={x:Static s:LocalizationService.Instance}, x:DataType=s:LocalizationService}" Command="{Binding CreateCommand}" BackgroundColor="{StaticResource Blue}" Margin="0,6,0,32"/>
+                    <Label Text="{Binding [RoomCode], Source={x:Static s:LocalizationService.Instance}, x:DataType=s:LocalizationService}"/>
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                        <Border Style="{StaticResource FieldBox}">
+                            <Entry x:Name="CodeEntry" Text="{Binding CodeText}" ReturnType="Go" ReturnCommand="{Binding JoinCommand}" SemanticProperties.Description="{Binding [RoomCode], Source={x:Static s:LocalizationService.Instance}, x:DataType=s:LocalizationService}"/>
+                        </Border>
+                        <Button Grid.Column="1" Text="{Binding [JoinRoom], Source={x:Static s:LocalizationService.Instance}, x:DataType=s:LocalizationService}" Command="{Binding JoinCommand}"/>
+                    </Grid>
+                </VerticalStackLayout>
+            </ScrollView>
+
+            <!-- In a room -->
+            <Grid Grid.Row="1" IsVisible="{Binding IsInRoom}" RowDefinitions="Auto,*,Auto" Padding="22,8,22,22">
+                <VerticalStackLayout>
+                    <Label Text="{Binding StatusText}" Style="{StaticResource Hint}"/>
+                    <Grid ColumnDefinitions="*,Auto" Margin="0,2,0,16">
+                        <Label Text="{Binding Code}" FontFamily="sans-serif-medium" FontSize="26" FontAutoScalingEnabled="False" LineBreakMode="NoWrap" VerticalOptions="Center"/>
+                        <ImageButton Grid.Column="1" Style="{StaticResource IconButton}" Source="ic_copy" Padding="14" Command="{Binding CopyCommand}" CommandParameter="{Binding Code}" SemanticProperties.Description="{Binding [Copy], Source={x:Static s:LocalizationService.Instance}, x:DataType=s:LocalizationService}"/>
+                    </Grid>
+                    <Label Text="{Binding [RoomEmpty], Source={x:Static s:LocalizationService.Instance}, x:DataType=s:LocalizationService}" Style="{StaticResource Hint}" IsVisible="{Binding IsAlone}" Margin="0,0,0,12"/>
+                </VerticalStackLayout>
+                <CollectionView Grid.Row="1" ItemsSource="{Binding Members}">
+                    <CollectionView.ItemTemplate>
+                        <DataTemplate x:DataType="r:RoomMemberRow">
+                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" HeightRequest="64">
+                                <VerticalStackLayout VerticalOptions="Center" Spacing="2">
+                                    <Label Text="{Binding Name}" LineBreakMode="TailTruncation"/>
+                                    <Label Text="{Binding Address}" Style="{StaticResource Hint}"/>
+                                </VerticalStackLayout>
+                                <VerticalStackLayout Grid.Column="1" VerticalOptions="Center" Spacing="2">
+                                    <HorizontalStackLayout Spacing="7" HorizontalOptions="End">
+                                        <Ellipse Fill="{StaticResource Direct}" WidthRequest="9" HeightRequest="9" VerticalOptions="Center" IsVisible="{Binding IsDirect}" SemanticProperties.Description="{Binding [RoomDirect], Source={x:Static s:LocalizationService.Instance}, x:DataType=s:LocalizationService}"/>
+                                        <Ellipse Fill="{StaticResource Relayed}" WidthRequest="9" HeightRequest="9" VerticalOptions="Center" IsVisible="{Binding IsRelayed}"/>
+                                        <Label Text="{Binding Latency}" Style="{StaticResource Hint}"/>
+                                    </HorizontalStackLayout>
+                                    <Label Text="{Binding [RoomRelayed], Source={x:Static s:LocalizationService.Instance}, x:DataType=s:LocalizationService}" Style="{StaticResource Hint}" HorizontalOptions="End" IsVisible="{Binding IsRelayed}"/>
+                                </VerticalStackLayout>
+                                <ImageButton Grid.Column="2" Style="{StaticResource IconButton}" Source="ic_copy" Padding="15"
+                                             Command="{Binding CopyCommand, Source={RelativeSource AncestorType={x:Type vm:RoomViewModel}}, x:DataType=vm:RoomViewModel}" CommandParameter="{Binding Address}" SemanticProperties.Description="{Binding [CopyAddress], Source={x:Static s:LocalizationService.Instance}, x:DataType=s:LocalizationService}"/>
+                            </Grid>
+                        </DataTemplate>
+                    </CollectionView.ItemTemplate>
+                </CollectionView>
+                <Button Grid.Row="2" Text="{Binding [LeaveRoom], Source={x:Static s:LocalizationService.Instance}, x:DataType=s:LocalizationService}" Command="{Binding LeaveCommand}" Margin="0,12,0,0"/>
+            </Grid>
         </Grid>
 
         <!-- Apps that skip the VPN -->

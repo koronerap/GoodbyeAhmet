@@ -11,6 +11,9 @@
         <Color x:Key="Blue">#1769F0</Color>
         <Color x:Key="Apricot">#FFD27F</Color>
         <Color x:Key="Mist">#AEBBE6</Color>
+        <!-- How a room member is reached. -->
+        <Color x:Key="Direct">#6FDC9A</Color>
+        <Color x:Key="Relayed">#FF9C85</Color>
         <!-- Translucent white sits correctly on both the night and the blue ground. -->
         <Color x:Key="Veil">#1FFFFFFF</Color>
 

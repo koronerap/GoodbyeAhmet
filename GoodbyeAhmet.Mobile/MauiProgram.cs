@@ -11,6 +11,7 @@ public static class MauiProgram
         builder.UseMauiApp<App>();
         builder.Services.AddSingleton<SettingsService>();
         builder.Services.AddSingleton<DnsBlocklistService>();
+        builder.Services.AddSingleton<RoomViewModel>();
         builder.Services.AddSingleton<MainViewModel>();
         builder.Services.AddSingleton<MainPage>();
 

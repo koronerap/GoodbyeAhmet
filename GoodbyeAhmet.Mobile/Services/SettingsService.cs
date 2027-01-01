@@ -25,6 +25,11 @@ public sealed class SettingsService
     /// <summary>Whether the VPN should be on, so it can return after an app update.</summary>
     public bool WasConnected { get => Flag("was_connected", false); set => Preferences.Default.Set("was_connected", value); }
 
+    /// <summary>The name other members of a room see.</summary>
+    public string RoomMemberName { get => Text("room_member_name", DeviceInfo.Name); set => Preferences.Default.Set("room_member_name", value); }
+    /// <summary>The last room, as the user typed it.</summary>
+    public string RoomCode { get => Text("room_code", ""); set => Preferences.Default.Set("room_code", value); }
+
     /// <summary>Package names of apps that keep their normal connection.</summary>
     public HashSet<string> ExcludedApps
     {

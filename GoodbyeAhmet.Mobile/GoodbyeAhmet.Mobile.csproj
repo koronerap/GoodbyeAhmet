@@ -30,6 +30,16 @@
 		<MauiAsset Include="Resources\Raw\**" LogicalName="%(RecursiveDir)%(Filename)%(Extension)" />
 	</ItemGroup>
 
+	<!-- Rooms: code and settings shared with the Windows app, and EasyTier (LGPL 3.0),
+	     built by native\build-easytier.ps1 and loaded as a separate library. -->
+	<ItemGroup>
+		<Compile Include="..\Shared\**\*.cs" LinkBase="Shared" />
+		<MauiAsset Include="..\GoodbyeAhmetWPF\essentials\easytier\rooms.json" LogicalName="rooms.json" />
+		<MauiAsset Include="..\GoodbyeAhmetWPF\essentials\easytier\licenses\LICENSE-easytier*;..\GoodbyeAhmetWPF\essentials\easytier\licenses\LICENSE-gpl*" LogicalName="licenses/%(Filename)%(Extension)" />
+		<AndroidNativeLibrary Include="native\lib\arm64-v8a\*.so" Abi="arm64-v8a" />
+		<AndroidNativeLibrary Include="native\lib\x86_64\*.so" Abi="x86_64" />
+	</ItemGroup>
+
 	<ItemGroup>
 		<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
 		<PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />

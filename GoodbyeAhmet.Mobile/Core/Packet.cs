@@ -31,6 +31,9 @@ public readonly record struct Endpoint4(uint Address, ushort Port)
 public static class Packet
 {
     public const int Mtu = 1500;
+    /// <summary>Room packets are wrapped once more on their way, so they must be smaller.</summary>
+    public const int RoomMtu = 1380; // EasyTier's own default
+    public const int MaxSize = 65535;
     public const int IpHeader = 20;
 
     public static void SendTcp(ITun tun, Endpoint4 from, Endpoint4 to, uint seq, uint ack, TcpFlags flags,

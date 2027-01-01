@@ -8,8 +8,9 @@ namespace GoodbyeAhmet.Mobile.Core;
 /// <summary>
 /// Reads the packets that apps send into the VPN and answers them. Android
 /// routes only DNS here for the DNS profile, and all IPv4 traffic for the rest.
+/// Packets for a room are passed on untouched.
 /// </summary>
-public sealed class TunEngine(ITun tun, BypassOptions options, Action<string>? log = null)
+public sealed class TunEngine(ITun tun, BypassOptions options, Action<string>? log = null, RoomRoute? room = null)
 {
     /// <summary>The DNS server that Android is told to use. It exists only inside the tunnel.</summary>
     public const string DnsAddress = "10.120.0.2";
@@ -35,7 +36,7 @@ public sealed class TunEngine(ITun tun, BypassOptions options, Action<string>? l
             int n;
             while ((n = tun.Read(buffer)) > 0)
             {
-                try { Handle(buffer.AsSpan(0, n)); }
+                try { if (room?.TrySend(buffer.AsSpan(0, n)) != true) Handle(buffer.AsSpan(0, n)); }
                 catch (Exception e) { log?.Invoke($"Packet dropped: {e.Message}"); }
             }
         }

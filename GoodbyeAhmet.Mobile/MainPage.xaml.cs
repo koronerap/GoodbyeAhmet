@@ -14,6 +14,7 @@ public partial class MainPage : ContentPage
     {
         InitializeComponent();
         BindingContext = _vm = viewModel;
+        CodeEntry.Keyboard = Keyboard.Create(KeyboardFlags.CapitalizeCharacter);
         _vm.PropertyChanged += (_, _) => ShowState();
         _vm.Notified += Notify;
         // The backdrop is centred on the switch wherever the layout puts it.
@@ -26,7 +27,7 @@ public partial class MainPage : ContentPage
         base.OnAppearing();
         ShowState();
         Window.Stopped += (_, _) => Field.IsPaused = true;
-        Window.Resumed += (_, _) => Field.IsPaused = SettingsPanel.IsVisible;
+        Window.Resumed += (_, _) => Field.IsPaused = SettingsPanel.IsVisible || RoomPanel.IsVisible;
         if (_appeared) return;
         _appeared = true;
         await _vm.OnFirstAppearedAsync();
@@ -94,6 +95,12 @@ public partial class MainPage : ContentPage
         Field.IsPaused = true;
     }
 
+    private async void OnOpenRoom(object? sender, EventArgs e)
+    {
+        await OpenAsync(RoomPanel, HomeView);
+        Field.IsPaused = true;
+    }
+
     private async void OnOpenApps(object? sender, EventArgs e)
     {
         AppsLoading.IsRunning = _vm.Apps == null;
@@ -113,6 +120,11 @@ public partial class MainPage : ContentPage
         {
             Field.IsPaused = false;
             _ = CloseAsync(SettingsPanel, HomeView);
+        }
+        else if (RoomPanel.IsVisible)
+        {
+            Field.IsPaused = false;
+            _ = CloseAsync(RoomPanel, HomeView);
         }
         else return false;
         return true;
