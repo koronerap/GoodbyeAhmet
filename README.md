@@ -12,7 +12,7 @@ This application works using the GoodbyeDPI application. Its main purpose is to 
 <h2>Android</h2>
 <ol>
 <li>Download <b>GoodbyeAhmet-Android-v*.apk</b> from <a href="https://github.com/koronerap/GoodbyeAhmet/releases">Releases</a> on the phone and open it. Android asks once for permission to install apps from this source. Android 7.0 or newer is needed.</li>
-<li>If version 1.0.0 is installed, uninstall it first: it was signed with a different key.</li>
+<li>If version 1.1.0 or older is installed, uninstall it first: it was signed with a different key.</li>
 <li>Press the power button and accept the VPN request. If some sites do not open, press <b>Find best</b>.</li>
 </ol>
 
