@@ -114,6 +114,22 @@ namespace GoodbyeAhmetWPF.Models
             set { _checkForUpdates = value; OnPropertyChanged(); }
         }
 
+        private string _roomMemberName = Environment.UserName;
+        /// <summary>The name other members of a room see.</summary>
+        public string RoomMemberName
+        {
+            get => _roomMemberName;
+            set { _roomMemberName = value; OnPropertyChanged(); }
+        }
+
+        private string _roomCode = "";
+        /// <summary>The last room, so the same friends can meet again.</summary>
+        public string RoomCode
+        {
+            get => _roomCode;
+            set { _roomCode = value; OnPropertyChanged(); }
+        }
+
         public bool Matches(Preset p) =>
             Modeset == p.Modeset && TTL == p.TTL && ExtraArgs == p.ExtraArgs &&
             V4Address == p.DNSV4Address && V4Port == p.DNSV4Port &&

@@ -40,7 +40,8 @@ namespace GoodbyeAhmetWPF.Services
             lock (_lock)
             {
                 StopLocked();
-                KillOrphans();
+                // Two instances would each rewrite the other's packets.
+                ChildProcess.KillOrphans(ExePath);
 
                 var exe = ExePath;
                 if (!File.Exists(exe))
@@ -115,48 +116,8 @@ namespace GoodbyeAhmetWPF.Services
 
             // Detach first: an intentional stop must never look like a crash.
             proc.Exited -= OnProcessExited;
-            Kill(proc);
+            ChildProcess.Kill(proc);
             Logger.Info("GoodbyeDPI stopped.");
-        }
-
-        /// <summary>
-        /// Removes copies of our own goodbyedpi.exe left over from a crash. Two
-        /// instances would each rewrite the other's packets.
-        /// </summary>
-        private static void KillOrphans()
-        {
-            foreach (var p in Process.GetProcessesByName("goodbyedpi"))
-            {
-                string? path = null;
-                try { path = p.MainModule?.FileName; } catch { /* not ours to inspect */ }
-
-                if (string.Equals(path, ExePath, StringComparison.OrdinalIgnoreCase))
-                {
-                    Kill(p);
-                }
-                else
-                {
-                    Logger.Warn($"Another GoodbyeDPI is running (pid {p.Id}, {path ?? "unknown path"}).");
-                    p.Dispose();
-                }
-            }
-        }
-
-        private static void Kill(Process p)
-        {
-            try
-            {
-                p.Kill();
-                p.WaitForExit(3000);
-            }
-            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
-            {
-                Logger.Debug($"Kill skipped: {ex.Message}");
-            }
-            finally
-            {
-                p.Dispose();
-            }
         }
 
         private void OnProcessExited(object? sender, EventArgs e)

@@ -17,6 +17,9 @@
     <SolidColorBrush x:Key="Blue" Color="{StaticResource BlueColor}"/>
     <SolidColorBrush x:Key="Apricot" Color="{StaticResource ApricotColor}"/>
     <SolidColorBrush x:Key="Mist" Color="{StaticResource MistColor}"/>
+    <!-- How a room member is reached. -->
+    <SolidColorBrush x:Key="Direct" Color="#6FDC9A"/>
+    <SolidColorBrush x:Key="Relayed" Color="#FF9C85"/>
     <!-- Translucent white sits correctly on both the night and the blue ground. -->
     <SolidColorBrush x:Key="Veil" Color="#1FFFFFFF"/>
     <SolidColorBrush x:Key="VeilHover" Color="#38FFFFFF"/>
@@ -90,6 +93,23 @@
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.45"/>
                         </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="Padding" Value="14,8"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Back" Background="{StaticResource Blue}" CornerRadius="7" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Back" Property="Background" Value="#0F55C9"/></Trigger>
+                        <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>

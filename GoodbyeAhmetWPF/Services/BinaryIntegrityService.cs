@@ -6,11 +6,10 @@ using System.Security.Cryptography;
 namespace GoodbyeAhmetWPF.Services
 {
     /// <summary>
-    /// Verifies the integrity of bundled GoodbyeDPI binaries against a
-    /// known-good SHA-256 list. Prevents launching a tampered/replaced
-    /// goodbyedpi.exe from the essentials folder.
+    /// Verifies the bundled binaries against a known-good SHA-256 list. Prevents
+    /// launching a tampered/replaced program from the essentials folder.
     ///
-    /// The expected hashes are read from "essentials/goodbyedpi/hashes.txt"
+    /// Each program folder has its own list, "essentials/<program>/hashes.txt"
     /// (one "<hex-hash>  <relative-path>" per line, '#' comments allowed).
     /// If the hash file is missing, integrity check is skipped and a
     /// warning is logged (so OSS users can still build without the file).
@@ -21,8 +20,7 @@ namespace GoodbyeAhmetWPF.Services
         private static Dictionary<string, string>? _expected; // path-relative -> sha256 hex (lowercase)
         private static readonly HashSet<string> _verifiedFiles = new(StringComparer.OrdinalIgnoreCase);
 
-        private static string HashFilePath =>
-            Path.Combine(AppPaths.AppBaseDirectory, "essentials", "goodbyedpi", "hashes.txt");
+        private static string EssentialsDirectory => Path.Combine(AppPaths.AppBaseDirectory, "essentials");
 
         public static bool IsKnown(string filePath)
         {
@@ -94,43 +92,29 @@ namespace GoodbyeAhmetWPF.Services
             var dict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             try
             {
-                if (!File.Exists(HashFilePath)) return dict;
-                foreach (var raw in File.ReadAllLines(HashFilePath))
+                foreach (var list in Directory.GetFiles(EssentialsDirectory, "hashes.txt", SearchOption.AllDirectories))
                 {
-                    var line = raw.Trim();
-                    if (line.Length == 0 || line[0] == '#') continue;
-                    var parts = line.Split(new[] { ' ', '\t' }, 2, StringSplitOptions.RemoveEmptyEntries);
-                    if (parts.Length != 2) continue;
-                    var hash = parts[0].Trim().ToLowerInvariant();
-                    var rel = NormalizeRelative(parts[1].Trim().TrimStart('*'));
-                    if (hash.Length == 64) dict[rel] = hash;
+                    foreach (var raw in File.ReadAllLines(list))
+                    {
+                        var line = raw.Trim();
+                        if (line.Length == 0 || line[0] == '#') continue;
+                        var parts = line.Split(new[] { ' ', '\t' }, 2, StringSplitOptions.RemoveEmptyEntries);
+                        if (parts.Length != 2 || parts[0].Length != 64) continue;
+                        var file = Path.Combine(Path.GetDirectoryName(list)!, parts[1].Trim().TrimStart('*'));
+                        dict[MakeRelative(file)] = parts[0].ToLowerInvariant();
+                    }
                 }
-                Logger.Info($"Loaded {dict.Count} expected hashes from {HashFilePath}");
+                Logger.Info($"Loaded {dict.Count} expected hashes from {EssentialsDirectory}");
             }
             catch (Exception ex)
             {
-                Logger.Warn($"Failed to load hash file '{HashFilePath}'.", ex);
+                Logger.Warn($"Failed to load the hash lists in '{EssentialsDirectory}'.", ex);
             }
             return dict;
         }
 
-        private static string MakeRelative(string fullPath)
-        {
-            try
-            {
-                var baseDir = Path.Combine(AppPaths.AppBaseDirectory, "essentials", "goodbyedpi");
-                if (fullPath.StartsWith(baseDir, StringComparison.OrdinalIgnoreCase))
-                {
-                    return NormalizeRelative(fullPath[baseDir.Length..]);
-                }
-                var name = Path.GetFileName(fullPath);
-                return NormalizeRelative(name);
-            }
-            catch { return fullPath; }
-        }
-
-        private static string NormalizeRelative(string p)
-            => p.Replace('\\', '/').TrimStart('/').ToLowerInvariant();
+        private static string MakeRelative(string fullPath) =>
+            Path.GetRelativePath(EssentialsDirectory, fullPath).Replace('\\', '/').ToLowerInvariant();
 
         private static string ComputeSha256(string path)
         {

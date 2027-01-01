@@ -14,6 +14,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Shared with the Android app. -->
+    <Compile Include="..\Shared\**\*.cs" LinkBase="Shared" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!--
       essentials/ contains goodbyedpi.exe + WinDivert kernel driver.
       They MUST exist on disk (driver cannot run from a single-file bundle),

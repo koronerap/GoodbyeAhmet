@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:GoodbyeAhmetWPF.Controls"
         xmlns:services="clr-namespace:GoodbyeAhmetWPF.Services"
+        xmlns:rooms="clr-namespace:GoodbyeAhmet.Rooms"
         Title="Goodbye Ahmet" Icon="Resources/logo.png"
         Width="400" Height="660"
         WindowStyle="None" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen"
@@ -35,6 +36,13 @@
             <Grid Margin="20,0,8,0">
                 <TextBlock Text="Goodbye Ahmet" FontFamily="{StaticResource Display}" FontSize="16" VerticalAlignment="Center"/>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Grid>
+                        <Button Style="{StaticResource IconButton}" Content="&#xE716;" FontSize="16" Command="{Binding Room.OpenCommand}"
+                                ToolTip="{Binding [RoomTitle], Source={x:Static services:LocalizationService.Instance}}" AutomationProperties.Name="{Binding [RoomTitle], Source={x:Static services:LocalizationService.Instance}}"/>
+                        <!-- In a room -->
+                        <Ellipse Width="7" Height="7" Fill="{StaticResource Apricot}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,5,5,0" IsHitTestVisible="False"
+                                 Visibility="{Binding Room.IsInRoom, Converter={StaticResource BoolToVisibility}}"/>
+                    </Grid>
                     <Button Style="{StaticResource IconButton}" Content="&#xE713;" FontSize="16" Command="{Binding OpenSettingsCommand}"
                             ToolTip="{Binding [SettingsTitle], Source={x:Static services:LocalizationService.Instance}}" AutomationProperties.Name="{Binding [SettingsTitle], Source={x:Static services:LocalizationService.Instance}}"/>
                     <Button Style="{StaticResource IconButton}" Content="&#xE921;" FontSize="10" Click="Minimize_Click"
@@ -233,6 +241,82 @@
             </ScrollViewer>
         </Grid>
 
+        <!-- Room -->
+        <Grid x:Name="RoomPanel" Background="{StaticResource Panel}" Visibility="Collapsed">
+            <Grid.RenderTransform><TranslateTransform x:Name="RoomShift" X="400"/></Grid.RenderTransform>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="52"/>
+                <RowDefinition/>
+            </Grid.RowDefinitions>
+            <StackPanel Orientation="Horizontal" Margin="10,0">
+                <Button Style="{StaticResource IconButton}" Content="&#xE72B;" FontSize="15" Command="{Binding Room.CloseCommand}"
+                        ToolTip="{Binding [Back], Source={x:Static services:LocalizationService.Instance}}" AutomationProperties.Name="{Binding [Back], Source={x:Static services:LocalizationService.Instance}}"/>
+                <TextBlock Text="{Binding [RoomTitle], Source={x:Static services:LocalizationService.Instance}}" FontFamily="{StaticResource Display}" FontSize="16" VerticalAlignment="Center" Margin="6,0"/>
+            </StackPanel>
+
+            <!-- Outside a room -->
+            <StackPanel Grid.Row="1" Margin="20,8,20,20" Visibility="{Binding Room.IsInRoom, Converter={StaticResource BoolToVisibility}, ConverterParameter=Inverse}">
+                <TextBlock Text="{Binding [RoomIntro], Source={x:Static services:LocalizationService.Instance}}" Style="{StaticResource Hint}" Margin="0,0,0,24"/>
+                <TextBlock Text="{Binding [RoomMemberName], Source={x:Static services:LocalizationService.Instance}}" Style="{StaticResource FieldLabel}"/>
+                <TextBox Text="{Binding Settings.RoomMemberName, UpdateSourceTrigger=PropertyChanged}" MaxLength="{x:Static rooms:RoomMember.MaxNameLength}"
+                         AutomationProperties.Name="{Binding [RoomMemberName], Source={x:Static services:LocalizationService.Instance}}"/>
+                <Button Content="{Binding [CreateRoom], Source={x:Static services:LocalizationService.Instance}}" Command="{Binding Room.CreateCommand}" Style="{StaticResource PrimaryButton}" Padding="14,11" Margin="0,4,0,32"/>
+
+                <TextBlock Text="{Binding [RoomCode], Source={x:Static services:LocalizationService.Instance}}" Style="{StaticResource FieldLabel}"/>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBox Text="{Binding Settings.RoomCode, UpdateSourceTrigger=PropertyChanged}" CharacterCasing="Upper" Margin="0"
+                             AutomationProperties.Name="{Binding [RoomCode], Source={x:Static services:LocalizationService.Instance}}">
+                        <TextBox.InputBindings><KeyBinding Key="Return" Command="{Binding Room.JoinCommand}"/></TextBox.InputBindings>
+                    </TextBox>
+                    <Button Grid.Column="1" Margin="8,0,0,0" Content="{Binding [JoinRoom], Source={x:Static services:LocalizationService.Instance}}" Command="{Binding Room.JoinCommand}"/>
+                </Grid>
+            </StackPanel>
+
+            <!-- In a room -->
+            <DockPanel Grid.Row="1" Margin="20,8,20,20" Visibility="{Binding Room.IsInRoom, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel DockPanel.Dock="Top">
+                    <TextBlock Text="{Binding Room.StatusText}" Style="{StaticResource Hint}" AutomationProperties.LiveSetting="Polite"/>
+                    <DockPanel Margin="0,2,0,20">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE8C8;" FontSize="16" Command="{Binding Room.CopyCommand}" CommandParameter="{Binding Room.Code}"
+                                ToolTip="{Binding [Copy], Source={x:Static services:LocalizationService.Instance}}" AutomationProperties.Name="{Binding [Copy], Source={x:Static services:LocalizationService.Instance}}"/>
+                        <TextBlock Text="{Binding Room.Code}" FontFamily="{StaticResource Display}" FontSize="27" VerticalAlignment="Center"/>
+                    </DockPanel>
+                </StackPanel>
+                <Button DockPanel.Dock="Bottom" Content="{Binding [LeaveRoom], Source={x:Static services:LocalizationService.Instance}}" Command="{Binding Room.LeaveCommand}" Margin="0,16,0,0"/>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <ItemsControl ItemsSource="{Binding Room.Members}" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="0,0,0,14">
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE8C8;" Command="{Binding DataContext.Room.CopyCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding Address}"
+                                                ToolTip="{Binding [CopyAddress], Source={x:Static services:LocalizationService.Instance}}" AutomationProperties.Name="{Binding [CopyAddress], Source={x:Static services:LocalizationService.Instance}}"/>
+                                        <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,8,0">
+                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                                <Ellipse Width="8" Height="8" Margin="0,1,7,0" Fill="{StaticResource Direct}" Visibility="{Binding IsDirect, Converter={StaticResource BoolToVisibility}}" ToolTip="{Binding [RoomDirect], Source={x:Static services:LocalizationService.Instance}}"/>
+                                                <Ellipse Width="8" Height="8" Margin="0,1,7,0" Fill="{StaticResource Relayed}" Visibility="{Binding IsRelayed, Converter={StaticResource BoolToVisibility}}"/>
+                                                <TextBlock Text="{Binding Latency}" Style="{StaticResource Hint}"/>
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding [RoomRelayed], Source={x:Static services:LocalizationService.Instance}}" Style="{StaticResource Hint}" HorizontalAlignment="Right" Visibility="{Binding IsRelayed, Converter={StaticResource BoolToVisibility}}"/>
+                                        </StackPanel>
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding Address}" Style="{StaticResource Hint}"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="{Binding [RoomEmpty], Source={x:Static services:LocalizationService.Instance}}" Style="{StaticResource Hint}" Visibility="{Binding Room.IsAlone, Converter={StaticResource BoolToVisibility}}"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
+        </Grid>
+
         <!-- Update banner -->
         <Border VerticalAlignment="Top" Margin="12,56,12,0" Background="White" CornerRadius="10" Padding="14,10,10,10"
                 Visibility="{Binding IsUpdateAvailable, Converter={StaticResource BoolToVisibility}}">
@@ -248,17 +332,7 @@
                         <Border.RenderTransform><ScaleTransform ScaleX="{Binding UpdateProgress}"/></Border.RenderTransform>
                     </Border>
                 </StackPanel>
-                <Button Grid.Column="1" Content="{Binding [InstallUpdate], Source={x:Static services:LocalizationService.Instance}}" Command="{Binding InstallUpdateCommand}">
-                    <Button.Template>
-                        <ControlTemplate TargetType="Button">
-                            <Border x:Name="Back" Background="{StaticResource Blue}" CornerRadius="7" Padding="14,8"><ContentPresenter/></Border>
-                            <ControlTemplate.Triggers>
-                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Back" Property="Background" Value="#0F55C9"/></Trigger>
-                                <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
-                            </ControlTemplate.Triggers>
-                        </ControlTemplate>
-                    </Button.Template>
-                </Button>
+                <Button Grid.Column="1" Content="{Binding [InstallUpdate], Source={x:Static services:LocalizationService.Instance}}" Command="{Binding InstallUpdateCommand}" Style="{StaticResource PrimaryButton}"/>
             </Grid>
         </Border>
 

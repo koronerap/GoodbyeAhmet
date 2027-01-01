@@ -1,0 +1,9 @@
+{
+  "servers": [ "udp://201.58.247.128:11010", "tcp://201.58.247.128:11010" ],
+  "listeners": [ "udp://0.0.0.0:0" ],
+  "networkNamePrefix": "goodbyeahmet-",
+  "forwardBroadcasts": true,
+  "blockedPorts": [ "22", "135-139", "445", "1900", "2869", "3389", "5040", "5357-5358", "5985-5986", "7680" ],
+  "statusIntervalMs": 2000,
+  "connectTimeoutSeconds": 20
+}

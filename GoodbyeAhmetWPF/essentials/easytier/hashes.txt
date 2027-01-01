@@ -1,0 +1,6 @@
+# SHA-256 of the unmodified EasyTier v2.7.2 binaries (https://github.com/EasyTier/EasyTier/releases/tag/v2.7.2)
+e0b4c1fdb1041e179235451ad6433d691e4b2978e87e8c762db48cb7baa747a9  easytier-core.exe
+2fe5d84768fa6e9942715310306f6759fc108a8f7715a446ac9e75eb6d3ac611  easytier-cli.exe
+e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce  wintun.dll
+c7c03a87eac7243ccbe331554624b18803010b740e311fc8cfddb573096eacac  Packet.dll
+8da085332782708d8767bcace5327a6ec7283c17cfb85e40b03cd2323a90ddc2  WinDivert64.sys

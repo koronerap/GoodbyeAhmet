@@ -28,6 +28,10 @@ public partial class MainWindow : Window
             ("Exit", Close));
 
         _vm.PropertyChanged += OnViewModelChanged;
+        _vm.Room.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(RoomViewModel.IsOpen)) AnimatePanel(RoomPanel, RoomShift, () => _vm.Room.IsOpen);
+        };
     }
 
     public void ShowFromTray()
@@ -45,7 +49,8 @@ public partial class MainWindow : Window
                 AnimateConnection(_vm.IsRunning);
                 break;
             case nameof(MainViewModel.IsSettingsOpen):
-                AnimateSettings(_vm.IsSettingsOpen);
+                if (_vm.IsSettingsOpen) SettingsScroll.ScrollToTop();
+                AnimatePanel(SettingsPanel, SettingsShift, () => _vm.IsSettingsOpen);
                 break;
         }
     }
@@ -81,13 +86,11 @@ public partial class MainWindow : Window
         Animate(StatusText, OpacityProperty, 1, 0.35, from: 0);
     }
 
-    private void AnimateSettings(bool open)
+    /// <summary>Slides a panel over the home view, or away from it.</summary>
+    private void AnimatePanel(FrameworkElement panel, TranslateTransform shift, Func<bool> isOpen)
     {
-        if (open)
-        {
-            SettingsPanel.Visibility = Visibility.Visible;
-            SettingsScroll.ScrollToTop();
-        }
+        var open = isOpen();
+        if (open) panel.Visibility = Visibility.Visible;
 
         var width = ActualWidth;
         var slide = new DoubleAnimation(open ? 0 : width, TimeSpan.FromSeconds(MotionEnabled ? 0.34 : 0))
@@ -99,10 +102,10 @@ public partial class MainWindow : Window
         {
             slide.Completed += (_, _) =>
             {
-                if (!_vm.IsSettingsOpen) SettingsPanel.Visibility = Visibility.Collapsed;
+                if (!isOpen()) panel.Visibility = Visibility.Collapsed;
             };
         }
-        SettingsShift.BeginAnimation(TranslateTransform.XProperty, slide);
+        shift.BeginAnimation(TranslateTransform.XProperty, slide);
         // The home view drifts the other way, which reads as depth.
         Animate(HomeShift, TranslateTransform.XProperty, open ? -70 : 0, 0.34);
         HomeView.IsEnabled = !open;
@@ -128,9 +131,9 @@ public partial class MainWindow : Window
 
     protected override void OnPreviewKeyDown(System.Windows.Input.KeyEventArgs e)
     {
-        if (e.Key == Key.Escape && _vm.IsSettingsOpen)
+        if (e.Key == Key.Escape && (_vm.IsSettingsOpen || _vm.Room.IsOpen))
         {
-            _vm.CloseSettingsCommand.Execute(null);
+            (_vm.IsSettingsOpen ? _vm.CloseSettingsCommand : _vm.Room.CloseCommand).Execute(null);
             e.Handled = true;
         }
         base.OnPreviewKeyDown(e);

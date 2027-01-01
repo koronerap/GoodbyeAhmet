@@ -18,9 +18,11 @@ namespace GoodbyeAhmetWPF.Services
 
         public static string SettingsFilePath => Path.Combine(UserDataDirectory, "settings.json");
         public static string TargetListPath => Path.Combine(UserDataDirectory, "target_sites.txt");
+        public static string RoomRulesPath => Path.Combine(UserDataDirectory, "room_rules.toml");
 
         /// <summary>Read-only directory shipped with the app (essentials/goodbyedpi/etc.).</summary>
         public static string AppBaseDirectory => AppDomain.CurrentDomain.BaseDirectory;
+        public static string EasyTierDirectory => Path.Combine(AppBaseDirectory, "essentials", "easytier");
 
         private static string InitializeUserDataDir()
         {

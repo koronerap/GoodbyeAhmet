@@ -39,6 +39,7 @@ namespace GoodbyeAhmetWPF.ViewModels
             LocalizationService.Instance.CurrentLanguage = Settings.Language;
             _autostartApplied = Settings.LaunchOnStart;
             _dpi.UnexpectedExit += OnUnexpectedExit;
+            Room = new RoomViewModel(new RoomService(), () => Settings, () => TrySave(), ShowToast);
 
             Presets = new ObservableCollection<Preset>(PresetService.GetPresets());
             foreach (var custom in PresetImportExportService.LoadCustom()) Presets.Add(Starred(custom));
@@ -99,6 +100,7 @@ namespace GoodbyeAhmetWPF.ViewModels
         // ── State ─────────────────────────────────────────────
 
         public SettingsFile Settings => _settingsService.Data;
+        public RoomViewModel Room { get; }
         public ObservableCollection<Preset> Presets { get; }
         public List<LanguageInfo> AvailableLanguages => LocalizationService.Instance.AvailableLanguages;
         public string VersionText => $"Goodbye Ahmet {UpdateService.CurrentVersion}";
@@ -573,6 +575,7 @@ namespace GoodbyeAhmetWPF.ViewModels
             {
                 if (_stagedUpdate == null) await DownloadUpdateAsync(_update);
                 if (IsRunning) await StopAsync();
+                await Room.LeaveAsync();
                 var staged = _stagedUpdate!;
                 await Task.Run(() => UpdateService.ReplaceFiles(staged, AppPaths.AppBaseDirectory));
                 UpdateService.Relaunch(hidden, wasRunning);
@@ -600,6 +603,7 @@ namespace GoodbyeAhmetWPF.ViewModels
             _updateTimer.Stop();
             _dpi.UnexpectedExit -= OnUnexpectedExit;
             _dpi.Dispose();
+            Room.Dispose();
         }
     }
 }
