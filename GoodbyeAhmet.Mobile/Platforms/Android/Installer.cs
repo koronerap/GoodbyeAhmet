@@ -1,3 +1,4 @@
+using GoodbyeAhmet.Rooms;
 using Android.App;
 using Android.Content;
 using Android.Content.PM;
@@ -81,7 +82,8 @@ public class Installer : BroadcastReceiver
 
     /// <summary>
     /// Keeps the app current while the VPN is on. Installs only on Wi-Fi and
-    /// while the app is not on screen; the VPN returns by itself afterwards.
+    /// while the app is not on screen and no room is open, since an update would
+    /// drop the player from the game; the VPN returns by itself afterwards.
     /// </summary>
     public static async Task RunInBackgroundAsync(SettingsService settings, CancellationToken ct)
     {
@@ -95,7 +97,7 @@ public class Installer : BroadcastReceiver
                 {
                     if (await UpdateService.CheckAsync().ConfigureAwait(false) is not { } update) continue;
                     var apk = await UpdateService.DownloadAsync(update, new Progress<double>()).ConfigureAwait(false);
-                    while (MainActivity.IsOnScreen) await Task.Delay(TimeSpan.FromMinutes(1), ct).ConfigureAwait(false);
+                    while (MainActivity.IsOnScreen || Room.Status.Phase is not (RoomPhase.Off or RoomPhase.Failed)) await Task.Delay(TimeSpan.FromMinutes(1), ct).ConfigureAwait(false);
                     Log.Write($"[Update] Installing {update.Version} in the background.");
                     if (await InstallAsync(apk, interactive: false).ConfigureAwait(false) is { } error) Log.Write($"[Update] {error}");
                 }

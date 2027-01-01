@@ -71,5 +71,21 @@
   "RoomCodeInvalid": "代码不正确，请让好友重新复制并发送。",
   "RoomNameMissing": "请输入好友能认出的名字。",
   "RoomFailed": "房间已关闭：{0}",
-  "Credits": "基于 ValdikSS 的 GoodbyeDPI 和 EasyTier。徽标作者：Ainul Muttakin。"
+  "Credits": "基于 ValdikSS 的 GoodbyeDPI 和 EasyTier。徽标作者：Ainul Muttakin。",
+  "ValidationModeset": "Modeset 必须在 '-1' 到 '-99' 之间。",
+  "ValidationTtl": "TTL 必须是 1 到 255 之间的整数。",
+  "ValidationIpV4": "DNS 的 IPv4 地址无效。",
+  "ValidationIpV6": "DNS 的 IPv6 地址无效。",
+  "ValidationPortV4": "DNS 的 IPv4 端口必须在 1 到 65535 之间。",
+  "ValidationPortV6": "DNS 的 IPv6 端口必须在 1 到 65535 之间。",
+  "ErrorSavingSettings": "无法保存设置：{0}",
+  "UpdateNeedsExe": "只有运行 GoodbyeAhmetWPF.exe 时才能安装更新。",
+  "Port": "端口",
+  "ValidationExtraArgs": "其他参数中包含此处不支持的内容。",
+  "ValidationTargets": "请至少添加一个网站，例如 discord.com。",
+  "AutostartFailed": "无法更改开机启动设置。详情请查看日志文件夹。",
+  "PresetsImported": "已导入 {0} 个配置。",
+  "PresetsExported": "配置已导出。",
+  "ImportFailed": "导入失败：{0}",
+  "ExportFailed": "导出失败：{0}"
 }

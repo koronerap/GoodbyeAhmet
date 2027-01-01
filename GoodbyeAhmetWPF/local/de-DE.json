@@ -71,5 +71,21 @@
   "RoomCodeInvalid": "Dieser Code stimmt nicht. Lass ihn dir noch einmal kopieren und schicken.",
   "RoomNameMissing": "Gib einen Namen ein, den deine Freunde erkennen.",
   "RoomFailed": "Der Raum wurde geschlossen: {0}",
-  "Credits": "Basiert auf GoodbyeDPI von ValdikSS und EasyTier. Logo von Ainul Muttakin."
+  "Credits": "Basiert auf GoodbyeDPI von ValdikSS und EasyTier. Logo von Ainul Muttakin.",
+  "ValidationModeset": "Modeset muss zwischen '-1' und '-99' liegen.",
+  "ValidationTtl": "TTL muss eine ganze Zahl zwischen 1 und 255 sein.",
+  "ValidationIpV4": "Die IPv4-Adresse des DNS ist ungültig.",
+  "ValidationIpV6": "Die IPv6-Adresse des DNS ist ungültig.",
+  "ValidationPortV4": "Der IPv4-Port des DNS muss zwischen 1 und 65535 liegen.",
+  "ValidationPortV6": "Der IPv6-Port des DNS muss zwischen 1 und 65535 liegen.",
+  "ErrorSavingSettings": "Einstellungen konnten nicht gespeichert werden: {0}",
+  "UpdateNeedsExe": "Updates lassen sich nur installieren, wenn GoodbyeAhmetWPF.exe läuft.",
+  "Port": "Port",
+  "ValidationExtraArgs": "Die zusätzlichen Parameter enthalten etwas, das hier nicht unterstützt wird.",
+  "ValidationTargets": "Füge mindestens eine Seite hinzu, zum Beispiel discord.com.",
+  "AutostartFailed": "Der Autostart konnte nicht geändert werden. Einzelheiten stehen im Protokollordner.",
+  "PresetsImported": "{0} Profil(e) importiert.",
+  "PresetsExported": "Profile exportiert.",
+  "ImportFailed": "Import fehlgeschlagen: {0}",
+  "ExportFailed": "Export fehlgeschlagen: {0}"
 }

@@ -16,8 +16,8 @@
 
 		<!-- The updater compares ApplicationDisplayVersion with the release's file
 		     name. ApplicationVersion must grow with every release. -->
-		<ApplicationDisplayVersion>1.1.0</ApplicationDisplayVersion>
-		<ApplicationVersion>2</ApplicationVersion>
+		<ApplicationDisplayVersion>1.2.0</ApplicationDisplayVersion>
+		<ApplicationVersion>3</ApplicationVersion>
 
 		<SupportedOSPlatformVersion>24.0</SupportedOSPlatformVersion>
 		<RuntimeIdentifiers>android-arm64;android-x64</RuntimeIdentifiers>

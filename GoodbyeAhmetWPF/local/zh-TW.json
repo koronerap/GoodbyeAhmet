@@ -71,5 +71,21 @@
   "RoomCodeInvalid": "代碼不正確，請好友重新複製並傳送。",
   "RoomNameMissing": "請輸入好友認得的名字。",
   "RoomFailed": "房間已關閉：{0}",
-  "Credits": "基於 ValdikSS 的 GoodbyeDPI 和 EasyTier。標誌作者：Ainul Muttakin。"
+  "Credits": "基於 ValdikSS 的 GoodbyeDPI 和 EasyTier。標誌作者：Ainul Muttakin。",
+  "ValidationModeset": "Modeset 必須介於 '-1' 到 '-99' 之間。",
+  "ValidationTtl": "TTL 必須是 1 到 255 之間的整數。",
+  "ValidationIpV4": "DNS 的 IPv4 位址無效。",
+  "ValidationIpV6": "DNS 的 IPv6 位址無效。",
+  "ValidationPortV4": "DNS 的 IPv4 連接埠必須介於 1 到 65535 之間。",
+  "ValidationPortV6": "DNS 的 IPv6 連接埠必須介於 1 到 65535 之間。",
+  "ErrorSavingSettings": "無法儲存設定：{0}",
+  "UpdateNeedsExe": "只有執行 GoodbyeAhmetWPF.exe 時才能安裝更新。",
+  "Port": "連接埠",
+  "ValidationExtraArgs": "其他參數中包含此處不支援的內容。",
+  "ValidationTargets": "請至少新增一個網站，例如 discord.com。",
+  "AutostartFailed": "無法變更開機啟動設定。詳情請查看記錄資料夾。",
+  "PresetsImported": "已匯入 {0} 個設定檔。",
+  "PresetsExported": "設定檔已匯出。",
+  "ImportFailed": "匯入失敗：{0}",
+  "ExportFailed": "匯出失敗：{0}"
 }

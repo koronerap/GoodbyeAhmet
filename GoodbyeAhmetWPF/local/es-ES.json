@@ -71,5 +71,21 @@
   "RoomCodeInvalid": "Ese código no es correcto. Pide a tu amigo que lo copie y lo envíe otra vez.",
   "RoomNameMissing": "Escribe un nombre que tus amigos reconozcan.",
   "RoomFailed": "La sala se cerró: {0}",
-  "Credits": "Basado en GoodbyeDPI de ValdikSS y en EasyTier. Logotipo de Ainul Muttakin."
+  "Credits": "Basado en GoodbyeDPI de ValdikSS y en EasyTier. Logotipo de Ainul Muttakin.",
+  "ValidationModeset": "Modeset debe estar entre '-1' y '-99'.",
+  "ValidationTtl": "TTL debe ser un número entero entre 1 y 255.",
+  "ValidationIpV4": "La dirección IPv4 del DNS no es válida.",
+  "ValidationIpV6": "La dirección IPv6 del DNS no es válida.",
+  "ValidationPortV4": "El puerto IPv4 del DNS debe estar entre 1 y 65535.",
+  "ValidationPortV6": "El puerto IPv6 del DNS debe estar entre 1 y 65535.",
+  "ErrorSavingSettings": "No se pudo guardar la configuración: {0}",
+  "UpdateNeedsExe": "Las actualizaciones solo se pueden instalar al ejecutar GoodbyeAhmetWPF.exe.",
+  "Port": "Puerto",
+  "ValidationExtraArgs": "Los parámetros adicionales contienen algo que no se admite aquí.",
+  "ValidationTargets": "Añade al menos un sitio, por ejemplo discord.com.",
+  "AutostartFailed": "No se pudo cambiar el inicio con Windows. Consulta la carpeta de registros.",
+  "PresetsImported": "Perfiles importados: {0}.",
+  "PresetsExported": "Perfiles exportados.",
+  "ImportFailed": "Error al importar: {0}",
+  "ExportFailed": "Error al exportar: {0}"
 }

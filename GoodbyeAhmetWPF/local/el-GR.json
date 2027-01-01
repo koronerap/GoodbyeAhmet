@@ -71,5 +71,21 @@
   "RoomCodeInvalid": "Ο κωδικός δεν είναι σωστός. Ζήτησε από τον φίλο σου να τον αντιγράψει και να τον ξαναστείλει.",
   "RoomNameMissing": "Γράψε ένα όνομα που θα αναγνωρίσουν οι φίλοι σου.",
   "RoomFailed": "Το δωμάτιο έκλεισε: {0}",
-  "Credits": "Βασίζεται στο GoodbyeDPI του ValdikSS και στο EasyTier. Λογότυπο: Ainul Muttakin."
+  "Credits": "Βασίζεται στο GoodbyeDPI του ValdikSS και στο EasyTier. Λογότυπο: Ainul Muttakin.",
+  "ValidationModeset": "Το Modeset πρέπει να είναι από '-1' έως '-99'.",
+  "ValidationTtl": "Το TTL πρέπει να είναι ακέραιος από 1 έως 255.",
+  "ValidationIpV4": "Η διεύθυνση IPv4 του DNS δεν είναι έγκυρη.",
+  "ValidationIpV6": "Η διεύθυνση IPv6 του DNS δεν είναι έγκυρη.",
+  "ValidationPortV4": "Η θύρα IPv4 του DNS πρέπει να είναι από 1 έως 65535.",
+  "ValidationPortV6": "Η θύρα IPv6 του DNS πρέπει να είναι από 1 έως 65535.",
+  "ErrorSavingSettings": "Δεν ήταν δυνατή η αποθήκευση των ρυθμίσεων: {0}",
+  "UpdateNeedsExe": "Οι ενημερώσεις εγκαθίστανται μόνο όταν εκτελείται το GoodbyeAhmetWPF.exe.",
+  "Port": "Θύρα",
+  "ValidationExtraArgs": "Οι πρόσθετες παράμετροι περιέχουν κάτι που δεν υποστηρίζεται εδώ.",
+  "ValidationTargets": "Προσθέστε τουλάχιστον έναν ιστότοπο, για παράδειγμα discord.com.",
+  "AutostartFailed": "Δεν ήταν δυνατή η αλλαγή της εκκίνησης με τα Windows. Δείτε τον φάκελο καταγραφών.",
+  "PresetsImported": "Εισήχθησαν προφίλ: {0}.",
+  "PresetsExported": "Τα προφίλ εξήχθησαν.",
+  "ImportFailed": "Η εισαγωγή απέτυχε: {0}",
+  "ExportFailed": "Η εξαγωγή απέτυχε: {0}"
 }
