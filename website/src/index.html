@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{title}}</title>
+  <meta name="description" content="{{description}}">
+  <meta name="theme-color" content="#1a2344">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="{{title}}">
+  <meta property="og:description" content="{{description}}">
+  <meta property="og:url" content="{{canonical}}">
+  <meta property="og:image" content="{{origin}}/share.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="{{canonical}}">
+  {{alternates}}
+  <link rel="icon" href="{{base}}favicon.ico" sizes="any">
+  <link rel="stylesheet" href="{{base}}style.css">
+  <script type="module" src="{{base}}main.js"></script>
+</head>
+<body>
+  <a class="skip" href="#install">{{skip}}</a>
+
+  <div class="opening" id="top">
+    <div class="flood" aria-hidden="true"></div>
+    <canvas class="packets" aria-hidden="true"></canvas>
+
+    <header class="bar wrap">
+      <a class="brand" href="#top"><img src="{{base}}logo.png" width="40" height="40" alt="">Goodbye Ahmet</a>
+      <nav aria-label="{{menu}}">
+        <a href="#install">{{navInstall}}</a>
+        <a href="#rooms">{{navRooms}}</a>
+        <a href="#help">{{navHelp}}</a>
+      </nav>
+      <details class="languages">
+        <summary aria-label="{{language}}: {{languageName}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm6.93 6h-2.95a15.65 15.65 0 0 0-1.38-3.56A8.03 8.03 0 0 1 18.93 8ZM12 4.04c.83 1.2 1.48 2.53 1.91 3.96h-3.82c.43-1.43 1.08-2.76 1.91-3.96ZM4.26 14a8.2 8.2 0 0 1 0-4h3.38a16.5 16.5 0 0 0 0 4H4.26Zm.81 2h2.95c.32 1.25.78 2.45 1.38 3.56A7.99 7.99 0 0 1 5.07 16Zm2.95-8H5.07A7.99 7.99 0 0 1 9.4 4.44 15.65 15.65 0 0 0 8.02 8ZM12 19.96A14.1 14.1 0 0 1 10.09 16h3.82A14.1 14.1 0 0 1 12 19.96ZM14.34 14H9.66a14.7 14.7 0 0 1 0-4h4.68a14.7 14.7 0 0 1 0 4Zm.25 5.56c.6-1.11 1.06-2.31 1.38-3.56h2.95a8.03 8.03 0 0 1-4.33 3.56ZM16.36 14a16.5 16.5 0 0 0 0-4h3.38a8.2 8.2 0 0 1 0 4h-3.38Z"/></svg><span>{{languageName}}</span></summary>
+        <ul>
+          {{languageLinks}}
+        </ul>
+      </details>
+    </header>
+
+    <main class="hero wrap">
+      <div class="offer">
+        <h1>{{heroTitle}}</h1>
+        <p>{{heroText}}</p>
+        <div class="downloads">
+          <a class="button" data-system="windows" href="{{windowsUrl}}">{{getWindows}}</a>
+          <a class="button" data-system="android" href="{{androidUrl}}">{{getAndroid}}</a>
+        </div>
+        <p class="note">{{otherSystems}}</p>
+      </div>
+      <div class="demo">
+        <button class="power" type="button" aria-pressed="false" aria-label="{{toggle}}" aria-describedby="demo-note">
+          <svg viewBox="0 0 52 52" aria-hidden="true"><path d="M15.5 11.5a19 19 0 1 0 21 0M26 4v23"/></svg>
+        </button>
+        <div class="state" role="status" data-on="{{connected}}" data-on-hint="{{demoOn}}">
+          <strong>{{disconnected}}</strong>
+          <span>{{demoOff}}</span>
+        </div>
+        <p class="note" id="demo-note">{{demoNote}}</p>
+      </div>
+    </main>
+  </div>
+
+  <section class="install" id="install">
+    <div class="wrap">
+      <h2>{{installTitle}}</h2>
+      <div class="systems">
+        <article data-system="windows">
+          <h3>Windows</h3>
+          <p class="need">{{windowsNeed}}</p>
+          <ol>
+            <li>{{windows1}}</li>
+            <li>{{windows2}}</li>
+            <li>{{windows3}}</li>
+          </ol>
+          <a class="button" href="{{windowsUrl}}">{{getWindows}}</a>
+          <p class="note">{{version}} {{windowsVersion}}, {{windowsSize}}</p>
+          <p class="old">{{windowsOld}}</p>
+        </article>
+        <article data-system="android">
+          <h3>Android</h3>
+          <p class="need">{{androidNeed}}</p>
+          <ol>
+            <li>{{android1}}</li>
+            <li>{{android2}}</li>
+            <li>{{android3}}</li>
+          </ol>
+          <a class="button" href="{{androidUrl}}">{{getAndroid}}</a>
+          <p class="note">{{version}} {{androidVersion}}, {{androidSize}}</p>
+          <p class="old">{{androidOld}}</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="rooms" id="rooms">
+    <div class="wrap">
+      <div class="story">
+        <h2>{{roomsTitle}}</h2>
+        <p class="lead">{{roomsText}}</p>
+        <p>{{roomsHow}}</p>
+        <ul class="marks">
+          <li class="direct">{{roomsDirect}}</li>
+          <li class="relayed">{{roomsRelayed}}</li>
+        </ul>
+        <p class="note">{{roomsLimit}}</p>
+      </div>
+      <figure>
+        <img src="{{base}}rooms/{{lang}}.webp" width="800" height="580" loading="lazy" alt="{{roomsAlt}}">
+        <figcaption class="note">{{roomsCaption}}</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="help" id="help">
+    <div class="wrap">
+      <h2>{{helpTitle}}</h2>
+      <dl>
+        <div><dt>{{help1}}</dt><dd>{{help1Answer}}</dd></div>
+        <div><dt>{{help2}}</dt><dd>{{help2Answer}}</dd></div>
+        <div><dt>{{help3}}</dt><dd>{{help3Answer}}</dd></div>
+      </dl>
+      <div class="limits">
+        <h2>{{knowTitle}}</h2>
+        <ul>
+          <li>{{know1}}</li>
+          <li>{{know2}}</li>
+          <li>{{know3}}</li>
+          <li>{{know4}}</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="wrap">
+      <nav aria-label="GitHub">
+        <a href="{{repository}}">{{source}}</a>
+        <a href="{{repository}}/releases">{{releases}}</a>
+        <a href="{{repository}}/issues">{{report}}</a>
+        <a href="{{repository}}/blob/main/LICENSE">CC0 1.0</a>
+      </nav>
+      <p class="note">{{credits}}</p>
+    </div>
+  </footer>
+</body>
+</html>

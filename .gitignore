@@ -17,3 +17,6 @@
 # OS
 Thumbs.db
 .DS_Store
+
+# Website
+website/dist/

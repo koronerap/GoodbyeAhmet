@@ -1,0 +1,19 @@
+{
+  "domain": "goodbyeahmet.com",
+  "repository": "koronerap/GoodbyeAhmet",
+  "windowsPackage": "^GoodbyeAhmet-Setup-v(\\d+\\.\\d+\\.\\d+)\\.exe$",
+  "androidPackage": "^GoodbyeAhmet-Android-v(\\d+\\.\\d+\\.\\d+)\\.apk$",
+  "defaultLanguage": "tr",
+  "languages": [
+    { "path": "tr", "app": "tr-TR", "name": "Türkçe" },
+    { "path": "en", "app": "en-US", "name": "English" },
+    { "path": "de", "app": "de-DE", "name": "Deutsch" },
+    { "path": "es", "app": "es-ES", "name": "Español" },
+    { "path": "fr", "app": "fr-FR", "name": "Français" },
+    { "path": "pt", "app": "pt-PT", "name": "Português" },
+    { "path": "ru", "app": "ru-RU", "name": "Русский" },
+    { "path": "el", "app": "el-GR", "name": "Ελληνικά" },
+    { "path": "zh-CN", "app": "zh-CN", "name": "简体中文" },
+    { "path": "zh-TW", "app": "zh-TW", "name": "繁體中文" }
+  ]
+}
