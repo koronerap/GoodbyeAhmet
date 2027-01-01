@@ -24,6 +24,10 @@ namespace GoodbyeAhmetWPF.Services
         public static string AppBaseDirectory => AppDomain.CurrentDomain.BaseDirectory;
         public static string EasyTierDirectory => Path.Combine(AppBaseDirectory, "essentials", "easytier");
 
+        /// <summary>Tells a development copy apart, so that it runs beside the real one and has its own sign-in task.</summary>
+        public static string InstanceSuffix { get; } =
+            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("GOODBYEAHMET_DATA")) ? "" : "_dev";
+
         private static string InitializeUserDataDir()
         {
             // Lets a development build run without touching the real settings.

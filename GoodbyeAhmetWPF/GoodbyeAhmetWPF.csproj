@@ -5,13 +5,19 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>1.2.0</Version>
+    <Version>1.2.1</Version>
+    <!-- Identifies the app to its installer. Changing it would install a second copy beside the first. -->
+    <InstallerId>5B0C3C0E-6E0B-4B57-9B1F-5E3C1C7A2D84</InstallerId>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationIcon>favicon.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
   </PropertyGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="InstallerId" Value="$(InstallerId)" />
+  </ItemGroup>
 
   <ItemGroup>
     <!-- Shared with the Android app. -->

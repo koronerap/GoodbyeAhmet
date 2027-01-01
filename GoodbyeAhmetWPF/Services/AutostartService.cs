@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.IO;
 using System.Security;
 using System.Security.Principal;
@@ -16,7 +15,7 @@ namespace GoodbyeAhmetWPF.Services
         public const string Argument = "--autostart";
 
         private static string Sid => WindowsIdentity.GetCurrent().User!.Value;
-        private static string TaskName => $"GoodbyeAhmet_{Sid}";
+        private static string TaskName => $"GoodbyeAhmet{AppPaths.InstanceSuffix}_{Sid}";
 
         /// <summary>
         /// Makes the scheduled task match the setting. Re-registering on every
@@ -26,7 +25,7 @@ namespace GoodbyeAhmetWPF.Services
         {
             if (!enabled)
             {
-                if (Run("/query", "/tn", TaskName).Code == 0) RunOrThrow("/delete", "/tn", TaskName, "/f");
+                if (SystemTool.Run("schtasks.exe", "/query", "/tn", TaskName).Code == 0) RunOrThrow("/delete", "/tn", TaskName, "/f");
                 return;
             }
 
@@ -36,6 +35,13 @@ namespace GoodbyeAhmetWPF.Services
             try { RunOrThrow("/create", "/tn", TaskName, "/xml", xmlPath, "/f"); }
             finally { File.Delete(xmlPath); }
             Logger.Info($"[Autostart] Registered for {exe}");
+        }
+
+        /// <summary>Removes the task unless it starts a copy in another folder.</summary>
+        public static void RemoveFor(string exe)
+        {
+            var (code, xml, _) = SystemTool.Run("schtasks.exe", "/query", "/tn", TaskName, "/xml");
+            if (code == 0 && xml.Contains($"\"{SecurityElement.Escape(exe)}\"", StringComparison.OrdinalIgnoreCase)) Apply(false);
         }
 
         public static string BuildXml(string exe, string sid)
@@ -71,23 +77,8 @@ namespace GoodbyeAhmetWPF.Services
 
         private static void RunOrThrow(params string[] args)
         {
-            var (code, error) = Run(args);
+            var (code, _, error) = SystemTool.Run("schtasks.exe", args);
             if (code != 0) throw new InvalidOperationException($"schtasks failed ({code}): {error}");
-        }
-
-        private static (int Code, string Error) Run(params string[] args)
-        {
-            var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "schtasks.exe"))
-            {
-                CreateNoWindow = true,
-                UseShellExecute = false,
-                RedirectStandardError = true,
-            };
-            foreach (var a in args) psi.ArgumentList.Add(a);
-            using var p = Process.Start(psi)!;
-            var error = p.StandardError.ReadToEnd().Trim();
-            p.WaitForExit();
-            return (p.ExitCode, error);
         }
     }
 }

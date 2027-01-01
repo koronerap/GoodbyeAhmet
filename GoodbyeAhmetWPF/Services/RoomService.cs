@@ -23,6 +23,8 @@ namespace GoodbyeAhmetWPF.Services
         private readonly object _lock = new();
         private Session? _session;
 
+        public static void ClearFirewall() => RoomFirewall.Clear(CorePath, AdapterName);
+
         private static string CorePath => Path.Combine(AppPaths.EasyTierDirectory, "easytier-core.exe");
         private static string CliPath => Path.Combine(AppPaths.EasyTierDirectory, "easytier-cli.exe");
 

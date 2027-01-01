@@ -20,6 +20,12 @@ public partial class App : System.Windows.Application
         base.OnStartup(e);
         InstallExceptionHandlers();
 
+        if (e.Args.Contains(InstallerService.RemoveArgument))
+        {
+            InstallerService.Remove(settings: e.Args.Contains(InstallerService.RemoveSettingsArgument));
+            Environment.Exit(0);
+        }
+
         var autostarted = e.Args.Contains(AutostartService.Argument);
         var updated = e.Args.Contains(UpdateService.UpdatedArgument);
 
@@ -34,6 +40,8 @@ public partial class App : System.Windows.Application
         using (var identity = WindowsIdentity.GetCurrent())
             IsAdmin = new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
         Logger.Info($"Application starting. Version={UpdateService.CurrentVersion}, Admin={IsAdmin}, Args={string.Join(' ', e.Args)}");
+
+        _ = Task.Run(InstallerService.UpdateListedVersion);
 
         var viewModel = _viewModel = new MainViewModel();
         var window = new MainWindow(viewModel);
@@ -51,8 +59,8 @@ public partial class App : System.Windows.Application
     private bool ClaimSingleInstance(bool waitForPrevious)
     {
         var sid = WindowsIdentity.GetCurrent().User?.Value ?? "anon";
-        _showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, $@"Local\GoodbyeAhmetWPF_Show_{sid}");
-        _mutex = new Mutex(false, $@"Local\GoodbyeAhmetWPF_{sid}");
+        _showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, $@"Local\GoodbyeAhmetWPF_Show{AppPaths.InstanceSuffix}_{sid}");
+        _mutex = new Mutex(false, $@"Local\GoodbyeAhmetWPF{AppPaths.InstanceSuffix}_{sid}");
         try { _mutexOwned = _mutex.WaitOne(waitForPrevious ? TimeSpan.FromSeconds(20) : TimeSpan.Zero); }
         catch (AbandonedMutexException) { _mutexOwned = true; }
         return _mutexOwned;
